@@ -134,9 +134,74 @@ void fragment() {
             _create_rock(local, chunk)
         else:
             _create_grass_patch(local, chunk)
+    for i in range(3):
+        var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), -0.48, rng.randf_range(-12.0, 12.0))
+        if hill_pos.length() > 7.0:
+            _create_terrain_hill(hill_pos, rng, chunk)
+    if rng.randf() < 0.34:
+        var building_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
+        if building_pos.length() > 8.0 or coord != Vector2i.ZERO:
+            _create_ruin(building_pos, chunk, rng)
     for i in range(32):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         _create_grass_patch(grass_pos, chunk)
+
+
+func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D) -> void:
+    var hill := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 1.0
+    mesh.height = 1.0
+    hill.mesh = mesh
+    hill.position = pos
+    hill.scale = Vector3(rng.randf_range(3.5, 6.0), rng.randf_range(0.75, 1.35), rng.randf_range(3.5, 6.0))
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.16, 0.25, 0.105)
+    material.roughness = 1.0
+    hill.material_override = material
+    parent.add_child(hill)
+
+func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> void:
+    var building := Node3D.new()
+    building.position = pos
+    building.rotation.y = rng.randf_range(0.0, TAU)
+    parent.add_child(building)
+    var stone := StandardMaterial3D.new()
+    stone.albedo_color = Color(0.34, 0.32, 0.27)
+    stone.roughness = 0.96
+    var wood := StandardMaterial3D.new()
+    wood.albedo_color = Color(0.23, 0.13, 0.075)
+    wood.roughness = 0.92
+    for i in range(4):
+        var wall := MeshInstance3D.new()
+        var wall_mesh := BoxMesh.new()
+        wall_mesh.size = Vector3(3.8, 1.8, 0.22) if i < 2 else Vector3(0.22, 1.8, 3.8)
+        wall.mesh = wall_mesh
+        if i == 0:
+            wall.position = Vector3(0.0, 0.9, -1.8)
+        elif i == 1:
+            wall.position = Vector3(0.0, 0.9, 1.8)
+        elif i == 2:
+            wall.position = Vector3(-1.8, 0.9, 0.0)
+        else:
+            wall.position = Vector3(1.8, 0.9, 0.0)
+        wall.material_override = stone
+        building.add_child(wall)
+    var roof := MeshInstance3D.new()
+    var roof_mesh := PrismMesh.new()
+    roof_mesh.size = Vector3(4.4, 1.25, 4.4)
+    roof.mesh = roof_mesh
+    roof.position.y = 2.15
+    roof.material_override = wood
+    building.add_child(roof)
+    for i in range(3):
+        var post := MeshInstance3D.new()
+        var post_mesh := BoxMesh.new()
+        post_mesh.size = Vector3(0.16, 2.1, 0.16)
+        post.mesh = post_mesh
+        post.position = Vector3(-1.65 + float(i) * 1.65, 1.05, -1.65)
+        post.material_override = wood
+        building.add_child(post)
 
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
@@ -335,16 +400,19 @@ func _create_player() -> void:
     add_child(hero)
 
 func _spawn_enemies() -> void:
-    _maintain_population()
+    for i in range(4):
+        _spawn_hostile()
+    for i in range(2):
+        _spawn_wildlife()
 
 func _maintain_population() -> void:
     if not is_instance_valid(hero):
         return
     var hostiles := get_tree().get_nodes_in_group("enemies")
     var wildlife := get_tree().get_nodes_in_group("wildlife")
-    if hostiles.size() < MAX_HOSTILES and spawn_rng.randf() < 0.82:
+    if hostiles.size() < MAX_HOSTILES:
         _spawn_hostile()
-    if wildlife.size() < MAX_WILDLIFE and spawn_rng.randf() < 0.62:
+    if wildlife.size() < MAX_WILDLIFE:
         _spawn_wildlife()
 
 func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3:
