@@ -84,45 +84,50 @@ func _generate_chunk(coord: Vector2i) -> void:
     loaded_chunks[coord] = chunk
 
     var ground := StaticBody3D.new()
+    var terrain_tool := SurfaceTool.new()
+    terrain_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+    const GRID := 16
+    const STEP := CHUNK_SIZE / float(GRID)
+    for z in range(GRID):
+        for x in range(GRID):
+            var x0 := -CHUNK_SIZE * 0.5 + float(x) * STEP
+            var x1 := x0 + STEP
+            var z0 := -CHUNK_SIZE * 0.5 + float(z) * STEP
+            var z1 := z0 + STEP
+            var wx0 := chunk.position.x + x0
+            var wx1 := chunk.position.x + x1
+            var wz0 := chunk.position.z + z0
+            var wz1 := chunk.position.z + z1
+            var p00 := Vector3(x0, _terrain_height(wx0, wz0), z0)
+            var p10 := Vector3(x1, _terrain_height(wx1, wz0), z0)
+            var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
+            var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
+            terrain_tool.set_uv(Vector2(0.0, 0.0)); terrain_tool.add_vertex(p00)
+            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(1.0, 1.0)); terrain_tool.add_vertex(p11)
+    terrain_tool.generate_normals()
+    var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
-    var plane := PlaneMesh.new()
-    plane.size = Vector2(CHUNK_SIZE, CHUNK_SIZE)
-    ground_mesh.mesh = plane
-    var shader := Shader.new()
-    shader.code = """
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);
-}
-void fragment() {
-    vec2 p = UV * 32.0;
-    float broad = noise(p * 0.09);
-    float fine = noise(p * 1.7);
-    float fleck = noise(p * 7.5);
-    vec3 base = mix(vec3(0.10,0.18,0.075), vec3(0.30,0.40,0.20), broad*0.58 + fine*0.25);
-    base += (fleck - 0.5) * 0.08;
-    ALBEDO = base; ROUGHNESS = 0.97;
-}
-"""
-    var shader_mat := ShaderMaterial.new()
-    shader_mat.shader = shader
-    ground_mesh.material_override = shader_mat
+    ground_mesh.mesh = terrain_mesh
+    var terrain_mat := StandardMaterial3D.new()
+    terrain_mat.albedo_color = Color(0.30, 0.39, 0.20)
+    terrain_mat.roughness = 1.0
+    terrain_mat.vertex_color_use_as_albedo = false
+    ground_mesh.material_override = terrain_mat
     ground.add_child(ground_mesh)
-    var collision := CollisionShape3D.new()
-    var box := BoxShape3D.new()
-    box.size = Vector3(CHUNK_SIZE, 1.0, CHUNK_SIZE)
-    collision.shape = box
-    collision.position.y = -0.5
-    ground.add_child(collision)
+    var terrain_collision := CollisionShape3D.new()
+    terrain_collision.shape = terrain_mesh.create_trimesh_shape()
+    ground.add_child(terrain_collision)
     chunk.add_child(ground)
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
     for i in range(24):
         var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
+        local.y = _terrain_height(chunk.position.x + local.x, chunk.position.z + local.z)
         if local.length() < 4.0 and coord == Vector2i.ZERO:
             continue
         var roll := rng.randf()
@@ -135,17 +140,26 @@ void fragment() {
         else:
             _create_grass_patch(local, chunk)
     for i in range(3):
-        var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), -0.48, rng.randf_range(-12.0, 12.0))
+        var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
+        hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
         if hill_pos.length() > 7.0:
             _create_terrain_hill(hill_pos, rng, chunk)
     if rng.randf() < 0.34:
         var building_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
+        building_pos.y = _terrain_height(chunk.position.x + building_pos.x, chunk.position.z + building_pos.z)
         if building_pos.length() > 8.0 or coord != Vector2i.ZERO:
             _create_ruin(building_pos, chunk, rng)
     for i in range(32):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
+        grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
         _create_grass_patch(grass_pos, chunk)
 
+
+func _terrain_height(x: float, z: float) -> float:
+    var broad := sin(x * 0.105) * cos(z * 0.092) * 0.82
+    var rolling := sin((x + z) * 0.19) * cos((x - z) * 0.16) * 0.22
+    var detail := sin(x * 0.43 + z * 0.27) * 0.055
+    return broad + rolling + detail
 
 func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D) -> void:
     var hill := MeshInstance3D.new()
@@ -394,7 +408,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
 func _create_player() -> void:
     hero = PlayerScript.new()
     hero.name = "Player"
-    hero.position = Vector3.ZERO
+    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0) + 0.25, 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
     add_child(hero)
@@ -418,7 +432,9 @@ func _maintain_population() -> void:
 func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3:
     var angle := spawn_rng.randf_range(0.0, TAU)
     var distance := spawn_rng.randf_range(min_distance, max_distance)
-    return hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+    var point := hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+    point.y = _terrain_height(point.x, point.z) + 0.3
+    return point
 
 func _spawn_hostile() -> void:
     var enemy: EldoriaEnemy = EnemyScript.new()
