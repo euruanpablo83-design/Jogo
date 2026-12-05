@@ -24,6 +24,7 @@ var population_timer: float = 2.0
 var spawn_rng := RandomNumberGenerator.new()
 const MAX_HOSTILES: int = 8
 const MAX_WILDLIFE: int = 5
+const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
     _create_environment()
@@ -341,9 +342,9 @@ func _maintain_population() -> void:
         return
     var hostiles := get_tree().get_nodes_in_group("enemies")
     var wildlife := get_tree().get_nodes_in_group("wildlife")
-    if hostiles.size() < MAX_HOSTILES:
+    if hostiles.size() < MAX_HOSTILES and spawn_rng.randf() < 0.82:
         _spawn_hostile()
-    elif wildlife.size() < MAX_WILDLIFE and spawn_rng.randf() < 0.75:
+    if wildlife.size() < MAX_WILDLIFE and spawn_rng.randf() < 0.62:
         _spawn_wildlife()
 
 func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3:
@@ -367,13 +368,20 @@ func _spawn_hostile() -> void:
         enemy.damage = 8
         enemy.move_speed = 2.0
         enemy.experience_reward = 35
-    enemy.position = _random_spawn_position(15.0, 26.0)
+    enemy.model_path = "res://assets/creatures/minion-b01.glb" if is_monster else "res://assets/creatures/minion-a01.glb"
+    enemy.position = _random_spawn_position(18.0, 28.0)
     add_child(enemy)
 
 func _spawn_wildlife() -> void:
     var animal: CharacterBody3D = WildlifeScript.new()
     animal.name = "Animal_%d" % spawn_rng.randi()
-    animal.position = _random_spawn_position(8.0, 23.0)
+    var animal_models := [
+        "res://assets/creatures/Doe.glb",
+        "res://assets/creatures/Fox.glb",
+        "res://assets/creatures/WildBoar.glb"
+    ]
+    animal.model_path = animal_models[spawn_rng.randi_range(0, animal_models.size() - 1)]
+    animal.position = _random_spawn_position(10.0, 24.0)
     add_child(animal)
 func _create_camera() -> void:
     camera = Camera3D.new()
