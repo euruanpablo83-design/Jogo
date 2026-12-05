@@ -102,14 +102,13 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p10 := Vector3(x1, _terrain_height(wx1, wz0), z0)
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
-            # Winding horario visto de cima: faces voltadas para a câmera superior.
-            terrain_tool.set_uv(Vector2(0.0, 0.0)); terrain_tool.add_vertex(p00)
-            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(1.0, 1.0)); terrain_tool.add_vertex(p11)
-            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
-    terrain_tool.generate_normals()
+            # Ordem anti-horária vista de cima: normais e colisão apontam para +Y.
+            terrain_tool.set_uv(Vector2(0.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p00)
+            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
+            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
+            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(1.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p11)
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
     ground_mesh.mesh = terrain_mesh
@@ -122,13 +121,22 @@ func _generate_chunk(coord: Vector2i) -> void:
     var terrain_collision := CollisionShape3D.new()
     terrain_collision.shape = terrain_mesh.create_trimesh_shape()
     ground.add_child(terrain_collision)
-    # Piso de segurança invisível abaixo do relevo: evita queda infinita caso
-    # alguma face do terreno falhe na colisão em aparelhos móveis.
+    # Piso visual e físico de emergência abaixo de toda a variação do relevo.
+    var safety_visual := MeshInstance3D.new()
+    var safety_mesh := PlaneMesh.new()
+    safety_mesh.size = Vector2(CHUNK_SIZE, CHUNK_SIZE)
+    safety_visual.mesh = safety_mesh
+    safety_visual.position.y = -1.36
+    var safety_material := StandardMaterial3D.new()
+    safety_material.albedo_color = Color(0.12, 0.20, 0.09)
+    safety_material.roughness = 1.0
+    safety_visual.material_override = safety_material
+    ground.add_child(safety_visual)
     var safety_floor := CollisionShape3D.new()
     var safety_shape := BoxShape3D.new()
-    safety_shape.size = Vector3(CHUNK_SIZE, 0.5, CHUNK_SIZE)
+    safety_shape.size = Vector3(CHUNK_SIZE, 0.3, CHUNK_SIZE)
     safety_floor.shape = safety_shape
-    safety_floor.position.y = -1.65
+    safety_floor.position.y = -1.51
     ground.add_child(safety_floor)
     chunk.add_child(ground)
 
@@ -231,6 +239,13 @@ func _create_environment() -> void:
     var environment := Environment.new()
     environment.background_mode = Environment.BG_SKY
     environment.sky = Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color(0.16, 0.30, 0.48)
+    sky_material.sky_horizon_color = Color(0.66, 0.76, 0.80)
+    sky_material.ground_bottom_color = Color(0.12, 0.17, 0.12)
+    sky_material.ground_horizon_color = Color(0.48, 0.56, 0.43)
+    sky_material.sun_angle_max = 18.0
+    environment.sky.sky_material = sky_material
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color(0.62, 0.69, 0.76)
     environment.ambient_light_energy = 0.62
