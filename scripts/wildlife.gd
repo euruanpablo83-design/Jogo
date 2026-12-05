@@ -7,11 +7,17 @@ var wander_direction := Vector3.ZERO
 var player: Node3D
 var visual: Node3D
 var move_speed: float = 1.15
+@export var model_path: String = "res://assets/creatures/Doe.glb"
+var model_instance: Node3D
+var animation_player: AnimationPlayer
+var using_imported_model: bool = false
+var last_anim: String = ""
 
 func _ready() -> void:
     add_to_group("wildlife")
     player = get_tree().get_first_node_in_group("player")
     _build_animal()
+    _play_model_animation("idle")
 
 func _physics_process(delta: float) -> void:
     anim_time += delta
@@ -34,9 +40,15 @@ func _physics_process(delta: float) -> void:
     velocity.z = move_toward(velocity.z, wander_direction.z * speed, delta * 3.0)
     if wander_direction.length() > 0.1:
         rotation.y = lerp_angle(rotation.y, atan2(-wander_direction.x, -wander_direction.z), delta * 4.0)
-        visual.position.y = 0.55 + absf(sin(anim_time * 8.0)) * 0.035
+        if using_imported_model:
+            _play_model_animation("walk")
+        else:
+            visual.position.y = 0.55 + absf(sin(anim_time * 8.0)) * 0.035
     else:
-        visual.position.y = 0.55 + sin(anim_time * 2.0) * 0.012
+        if using_imported_model:
+            _play_model_animation("idle")
+        else:
+            visual.position.y = 0.55 + sin(anim_time * 2.0) * 0.012
     if not is_on_floor():
         velocity.y -= 24.0 * delta
     else:
@@ -46,6 +58,18 @@ func _physics_process(delta: float) -> void:
 func _build_animal() -> void:
     visual = Node3D.new()
     add_child(visual)
+    if ResourceLoader.exists(model_path):
+        var packed := load(model_path) as PackedScene
+        if packed != null:
+            model_instance = packed.instantiate() as Node3D
+            if model_instance != null:
+                model_instance.scale = Vector3.ONE * 0.85
+                model_instance.rotation.y = PI
+                visual.add_child(model_instance)
+                animation_player = _find_animation_player(model_instance)
+                using_imported_model = animation_player != null
+                if using_imported_model:
+                    return
     var coat := StandardMaterial3D.new()
     coat.albedo_color = Color(0.48, 0.31, 0.17)
     coat.roughness = 0.95
@@ -94,3 +118,23 @@ func _build_animal() -> void:
     collision.shape = shape
     collision.position.y = 0.55
     add_child(collision)
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found := _find_animation_player(child)
+        if found != null:
+            return found
+    return null
+
+func _play_model_animation(wanted: String) -> void:
+    if not is_instance_valid(animation_player) or last_anim == wanted:
+        return
+    for clip in animation_player.get_animation_list():
+        if clip.to_lower() == wanted.to_lower():
+            animation_player.play(clip)
+            last_anim = wanted
+            return
+    if wanted != "idle":
+        _play_model_animation("idle")
