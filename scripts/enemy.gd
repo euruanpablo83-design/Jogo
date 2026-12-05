@@ -111,6 +111,13 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
 func _build_enemy() -> void:
     body_visual = Node3D.new()
     add_child(body_visual)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.38
+    shape.height = 1.55
+    collision.shape = shape
+    collision.position.y = 0.78
+    add_child(collision)
     if ResourceLoader.exists(model_path):
         var packed := load(model_path) as PackedScene
         if packed != null:
@@ -168,14 +175,6 @@ func _build_enemy() -> void:
     eye_material.emission = Color(0.8, 0.06, 0.01)
     eyes.material_override = eye_material
     body_visual.add_child(eyes)
-
-    var collision := CollisionShape3D.new()
-    var shape := CapsuleShape3D.new()
-    shape.radius = 0.4
-    shape.height = 1.6
-    collision.shape = shape
-    collision.position.y = 0.8
-    add_child(collision)
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:
