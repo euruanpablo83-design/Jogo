@@ -14,11 +14,15 @@ var move_joystick: EldoriaVirtualJoystick
 var camera_yaw: float = 0.785
 var camera_pitch: float = 0.82
 var camera_distance: float = 18.0
+const CHUNK_SIZE: float = 32.0
+const LOAD_RADIUS: int = 2
+const UNLOAD_RADIUS: int = 3
+var loaded_chunks: Dictionary = {}
+var chunk_update_timer: float = 0.0
 
 func _ready() -> void:
     _create_environment()
-    _create_ground()
-    _create_forest()
+    _update_chunks(true)
     _create_player()
     _spawn_enemies()
     _create_camera()
@@ -26,6 +30,10 @@ func _ready() -> void:
     _refresh_hud()
 
 func _process(delta: float) -> void:
+    chunk_update_timer -= delta
+    if chunk_update_timer <= 0.0 and is_instance_valid(hero):
+        chunk_update_timer = 0.45
+        _update_chunks(false)
     if is_instance_valid(hero) and is_instance_valid(camera):
         if is_instance_valid(move_joystick):
             hero.move_input = move_joystick.value
@@ -35,6 +43,89 @@ func _process(delta: float) -> void:
         var offset := Vector3(sin(camera_yaw) * horizontal, sin(camera_pitch) * camera_distance, cos(camera_yaw) * horizontal)
         camera.global_position = camera.global_position.lerp(target + offset, minf(1.0, delta * 7.0))
         camera.look_at(target, Vector3.UP)
+
+
+func _update_chunks(force: bool) -> void:
+    if not is_instance_valid(hero):
+        return
+    var center := Vector2i(floori(hero.global_position.x / CHUNK_SIZE), floori(hero.global_position.z / CHUNK_SIZE))
+    for x in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+        for z in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+            var coord := center + Vector2i(x, z)
+            if not loaded_chunks.has(coord):
+                _generate_chunk(coord)
+    var remove_keys: Array = []
+    for key in loaded_chunks.keys():
+        var coord: Vector2i = key
+        if abs(coord.x - center.x) > UNLOAD_RADIUS or abs(coord.y - center.y) > UNLOAD_RADIUS:
+            remove_keys.append(coord)
+    for key in remove_keys:
+        var node: Node3D = loaded_chunks[key]
+        if is_instance_valid(node):
+            node.queue_free()
+        loaded_chunks.erase(key)
+
+func _generate_chunk(coord: Vector2i) -> void:
+    var chunk := Node3D.new()
+    chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
+    chunk.position = Vector3(float(coord.x) * CHUNK_SIZE, 0.0, float(coord.y) * CHUNK_SIZE)
+    add_child(chunk)
+    loaded_chunks[coord] = chunk
+
+    var ground := StaticBody3D.new()
+    var ground_mesh := MeshInstance3D.new()
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(CHUNK_SIZE, CHUNK_SIZE)
+    ground_mesh.mesh = plane
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);
+}
+void fragment() {
+    vec2 p = UV * 32.0;
+    float broad = noise(p * 0.09);
+    float fine = noise(p * 1.7);
+    float fleck = noise(p * 7.5);
+    vec3 base = mix(vec3(0.10,0.18,0.075), vec3(0.30,0.40,0.20), broad*0.58 + fine*0.25);
+    base += (fleck - 0.5) * 0.08;
+    ALBEDO = base; ROUGHNESS = 0.97;
+}
+"""
+    var shader_mat := ShaderMaterial.new()
+    shader_mat.shader = shader
+    ground_mesh.material_override = shader_mat
+    ground.add_child(ground_mesh)
+    var collision := CollisionShape3D.new()
+    var box := BoxShape3D.new()
+    box.size = Vector3(CHUNK_SIZE, 1.0, CHUNK_SIZE)
+    collision.shape = box
+    collision.position.y = -0.5
+    ground.add_child(collision)
+    chunk.add_child(ground)
+
+    var rng := RandomNumberGenerator.new()
+    rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
+    for i in range(24):
+        var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
+        if local.length() < 4.0 and coord == Vector2i.ZERO:
+            continue
+        var roll := rng.randf()
+        if roll < 0.43:
+            _create_tree(local, chunk)
+        elif roll < 0.68:
+            _create_bush(local, chunk)
+        elif roll < 0.84:
+            _create_rock(local, chunk)
+        else:
+            _create_grass_patch(local, chunk)
+    for i in range(32):
+        var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
+        _create_grass_patch(grass_pos, chunk)
 
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
@@ -136,7 +227,7 @@ func _create_forest() -> void:
         if Vector2(bx, bz).length() > 4.0:
             _create_bush(Vector3(bx, 0.0, bz))
 
-func _create_tree(pos: Vector3) -> void:
+func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     var tree := Node3D.new()
     tree.position = pos
     var trunk := MeshInstance3D.new()
@@ -173,9 +264,9 @@ func _create_tree(pos: Vector3) -> void:
         cluster.position = Vector3(cos(float(j) * TAU / 3.0) * 0.53, 2.25 + float(j % 2) * 0.28, sin(float(j) * TAU / 3.0) * 0.53)
         cluster.material_override = leaves
         tree.add_child(cluster)
-    add_child(tree)
+    (parent if parent != null else self).add_child(tree)
 
-func _create_rock(pos: Vector3) -> void:
+func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     var rock := MeshInstance3D.new()
     var mesh := SphereMesh.new()
     mesh.radius = 0.55
@@ -188,9 +279,9 @@ func _create_rock(pos: Vector3) -> void:
     material.albedo_color = Color(0.25, 0.28, 0.27)
     material.roughness = 0.98
     rock.material_override = material
-    add_child(rock)
+    (parent if parent != null else self).add_child(rock)
 
-func _create_grass_patch(pos: Vector3) -> void:
+func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
     var patch := Node3D.new()
     patch.position = pos
     var mat := StandardMaterial3D.new()
@@ -205,9 +296,9 @@ func _create_grass_patch(pos: Vector3) -> void:
         blade.rotation.z = sin(float(j) * 2.0) * 0.24
         blade.material_override = mat
         patch.add_child(blade)
-    add_child(patch)
+    (parent if parent != null else self).add_child(patch)
 
-func _create_bush(pos: Vector3) -> void:
+func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
     var bush := Node3D.new()
     bush.position = pos
     var mat := StandardMaterial3D.new()
@@ -222,7 +313,7 @@ func _create_bush(pos: Vector3) -> void:
         leaf.position = Vector3(cos(float(j) * TAU / 4.0) * 0.28, 0.35 + float(j % 2) * 0.12, sin(float(j) * TAU / 4.0) * 0.28)
         leaf.material_override = mat
         bush.add_child(leaf)
-    add_child(bush)
+    (parent if parent != null else self).add_child(bush)
 
 func _create_player() -> void:
     hero = PlayerScript.new()
