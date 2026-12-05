@@ -50,7 +50,8 @@ func _physics_process(delta: float) -> void:
         velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
         velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
         if using_imported_model:
-            _play_model_animation("idle")
+            if not attack_busy:
+                _play_model_animation("idle")
         else:
             body_visual.position.y = 0.78 + sin(anim_time * 2.0) * 0.018
     if distance <= 1.65 and attack_timer <= 0.0 and not attack_busy:
@@ -190,6 +191,8 @@ func _play_model_animation(wanted: String, looped: bool = true) -> void:
         return
     for clip in animation_player.get_animation_list():
         if clip.to_lower() == wanted.to_lower():
+            var animation := animation_player.get_animation(clip)
+            animation.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
             if animation_player.current_animation != clip or not animation_player.is_playing():
                 animation_player.play(clip)
             return
