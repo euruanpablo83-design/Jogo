@@ -373,7 +373,7 @@ func _spawn_hostile() -> void:
     add_child(enemy)
 
 func _spawn_wildlife() -> void:
-    var animal: CharacterBody3D = WildlifeScript.new()
+    var animal = WildlifeScript.new()
     animal.name = "Animal_%d" % spawn_rng.randi()
     var animal_models := [
         "res://assets/creatures/Doe.glb",
