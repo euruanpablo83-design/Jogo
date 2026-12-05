@@ -1,0 +1,96 @@
+extends CharacterBody3D
+
+var wander_timer: float = 0.0
+var flee_timer: float = 0.0
+var anim_time: float = 0.0
+var wander_direction := Vector3.ZERO
+var player: Node3D
+var visual: Node3D
+var move_speed: float = 1.15
+
+func _ready() -> void:
+    add_to_group("wildlife")
+    player = get_tree().get_first_node_in_group("player")
+    _build_animal()
+
+func _physics_process(delta: float) -> void:
+    anim_time += delta
+    wander_timer -= delta
+    flee_timer = maxf(0.0, flee_timer - delta)
+    if not is_instance_valid(player):
+        player = get_tree().get_first_node_in_group("player")
+    if is_instance_valid(player):
+        var away := global_position - player.global_position
+        away.y = 0.0
+        if away.length() < 4.0:
+            flee_timer = 1.8
+            wander_direction = away.normalized()
+    if flee_timer <= 0.0 and wander_timer <= 0.0:
+        wander_timer = randf_range(2.0, 5.0)
+        var angle := randf_range(0.0, TAU)
+        wander_direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > 0.25 else Vector3.ZERO
+    var speed := move_speed * (2.2 if flee_timer > 0.0 else 1.0)
+    velocity.x = move_toward(velocity.x, wander_direction.x * speed, delta * 3.0)
+    velocity.z = move_toward(velocity.z, wander_direction.z * speed, delta * 3.0)
+    if wander_direction.length() > 0.1:
+        rotation.y = lerp_angle(rotation.y, atan2(-wander_direction.x, -wander_direction.z), delta * 4.0)
+        visual.position.y = 0.55 + absf(sin(anim_time * 8.0)) * 0.035
+    else:
+        visual.position.y = 0.55 + sin(anim_time * 2.0) * 0.012
+    if not is_on_floor():
+        velocity.y -= 24.0 * delta
+    else:
+        velocity.y = 0.0
+    move_and_slide()
+
+func _build_animal() -> void:
+    visual = Node3D.new()
+    add_child(visual)
+    var coat := StandardMaterial3D.new()
+    coat.albedo_color = Color(0.48, 0.31, 0.17)
+    coat.roughness = 0.95
+    var cream := StandardMaterial3D.new()
+    cream.albedo_color = Color(0.78, 0.68, 0.48)
+    var body := MeshInstance3D.new()
+    var body_mesh := SphereMesh.new()
+    body_mesh.radius = 0.42
+    body_mesh.height = 0.82
+    body.mesh = body_mesh
+    body.scale = Vector3(1.0, 0.78, 1.45)
+    body.position.y = 0.62
+    body.material_override = coat
+    visual.add_child(body)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.22
+    head_mesh.height = 0.42
+    head.mesh = head_mesh
+    head.position = Vector3(0.0, 0.83, -0.57)
+    head.material_override = coat
+    visual.add_child(head)
+    var muzzle := MeshInstance3D.new()
+    var muzzle_mesh := SphereMesh.new()
+    muzzle_mesh.radius = 0.12
+    muzzle_mesh.height = 0.2
+    muzzle.mesh = muzzle_mesh
+    muzzle.position = Vector3(0.0, 0.76, -0.76)
+    muzzle.material_override = cream
+    visual.add_child(muzzle)
+    for x in [-0.22, 0.22]:
+        for z in [-0.28, 0.28]:
+            var leg := MeshInstance3D.new()
+            var leg_mesh := CylinderMesh.new()
+            leg_mesh.top_radius = 0.055
+            leg_mesh.bottom_radius = 0.07
+            leg_mesh.height = 0.48
+            leg.mesh = leg_mesh
+            leg.position = Vector3(x, 0.25, z)
+            leg.material_override = coat
+            visual.add_child(leg)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.32
+    shape.height = 1.1
+    collision.shape = shape
+    collision.position.y = 0.55
+    add_child(collision)
