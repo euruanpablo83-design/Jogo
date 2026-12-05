@@ -43,13 +43,28 @@ func _create_environment() -> void:
     environment.sky = Sky.new()
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color(0.62, 0.69, 0.76)
-    environment.ambient_light_energy = 0.7
+    environment.ambient_light_energy = 0.62
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    environment.tonemap_exposure = 1.08
+    environment.tonemap_white = 5.0
+    environment.ssr_enabled = false
+    environment.sdfgi_enabled = false
+    environment.glow_enabled = true
+    environment.glow_intensity = 0.18
+    environment.fog_enabled = true
+    environment.fog_light_color = Color(0.56, 0.66, 0.58)
+    environment.fog_density = 0.006
+    environment.fog_sky_affect = 0.35
     world_env.environment = environment
     add_child(world_env)
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
-    sun.light_energy = 1.15
+    sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+    sun.light_energy = 1.35
+    sun.light_color = Color(1.0, 0.91, 0.77)
     sun.shadow_enabled = true
+    sun.directional_shadow_max_distance = 48.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    sun.shadow_bias = 0.035
     add_child(sun)
 
 func _create_ground() -> void:
@@ -59,9 +74,35 @@ func _create_ground() -> void:
     var mesh := PlaneMesh.new()
     mesh.size = Vector2(90.0, 90.0)
     mesh_instance.mesh = mesh
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.22, 0.34, 0.19)
-    material.roughness = 1.0
+    var ground_shader := Shader.new()
+    ground_shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+    vec2 p = UV * 90.0;
+    float broad = noise(p * 0.075);
+    float fine = noise(p * 1.8);
+    float fleck = noise(p * 8.0);
+    vec3 dark_grass = vec3(0.105, 0.19, 0.085);
+    vec3 light_grass = vec3(0.29, 0.39, 0.19);
+    vec3 base = mix(dark_grass, light_grass, broad * 0.55 + fine * 0.28);
+    base += (fleck - 0.5) * 0.075;
+    ALBEDO = base;
+    ROUGHNESS = 0.96;
+}
+"""
+    var material := ShaderMaterial.new()
+    material.shader = ground_shader
     mesh_instance.material_override = material
     ground.add_child(mesh_instance)
     var collision := CollisionShape3D.new()
@@ -84,6 +125,16 @@ func _create_forest() -> void:
         var z := float((i * 19) % 37 - 18)
         if Vector2(x, z).length() > 5.0:
             _create_rock(Vector3(x, 0.0, z))
+    for i in range(110):
+        var gx := float((i * 17) % 43 - 21) * 0.72
+        var gz := float((i * 29) % 43 - 21) * 0.72
+        if Vector2(gx, gz).length() > 2.5:
+            _create_grass_patch(Vector3(gx, 0.0, gz))
+    for i in range(34):
+        var bx := float((i * 23) % 39 - 19)
+        var bz := float((i * 31) % 39 - 19)
+        if Vector2(bx, bz).length() > 4.0:
+            _create_bush(Vector3(bx, 0.0, bz))
 
 func _create_tree(pos: Vector3) -> void:
     var tree := Node3D.new()
@@ -95,8 +146,10 @@ func _create_tree(pos: Vector3) -> void:
     trunk_mesh.height = 1.8
     trunk.mesh = trunk_mesh
     trunk.position.y = 0.9
+    trunk.rotation.z = sin(pos.x * 1.7 + pos.z) * 0.07
     var bark := StandardMaterial3D.new()
-    bark.albedo_color = Color(0.28, 0.17, 0.10)
+    bark.albedo_color = Color(0.22 + absf(sin(pos.x)) * 0.07, 0.12, 0.065)
+    bark.roughness = 0.94
     trunk.material_override = bark
     tree.add_child(trunk)
     var crown := MeshInstance3D.new()
@@ -105,10 +158,21 @@ func _create_tree(pos: Vector3) -> void:
     crown_mesh.height = 1.8
     crown.mesh = crown_mesh
     crown.position.y = 2.35
+    crown.scale = Vector3(1.0 + absf(sin(pos.x)) * 0.25, 0.9 + absf(cos(pos.z)) * 0.2, 1.0)
     var leaves := StandardMaterial3D.new()
-    leaves.albedo_color = Color(0.12, 0.31, 0.15)
+    leaves.albedo_color = Color(0.075 + absf(sin(pos.x * 2.0)) * 0.07, 0.22 + absf(cos(pos.z)) * 0.12, 0.09)
+    leaves.roughness = 0.88
     crown.material_override = leaves
     tree.add_child(crown)
+    for j in range(3):
+        var cluster := MeshInstance3D.new()
+        var cluster_mesh := SphereMesh.new()
+        cluster_mesh.radius = 0.68
+        cluster_mesh.height = 1.25
+        cluster.mesh = cluster_mesh
+        cluster.position = Vector3(cos(float(j) * TAU / 3.0) * 0.53, 2.25 + float(j % 2) * 0.28, sin(float(j) * TAU / 3.0) * 0.53)
+        cluster.material_override = leaves
+        tree.add_child(cluster)
     add_child(tree)
 
 func _create_rock(pos: Vector3) -> void:
@@ -119,10 +183,46 @@ func _create_rock(pos: Vector3) -> void:
     rock.mesh = mesh
     rock.position = pos + Vector3(0.0, 0.25, 0.0)
     rock.scale = Vector3(1.2, 0.7, 0.9)
+    rock.rotation = Vector3(pos.x * 0.13, pos.z * 0.17, pos.x * 0.09)
     var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.34, 0.36, 0.34)
+    material.albedo_color = Color(0.25, 0.28, 0.27)
+    material.roughness = 0.98
     rock.material_override = material
     add_child(rock)
+
+func _create_grass_patch(pos: Vector3) -> void:
+    var patch := Node3D.new()
+    patch.position = pos
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.16, 0.29, 0.10)
+    mat.roughness = 1.0
+    for j in range(5):
+        var blade := MeshInstance3D.new()
+        var blade_mesh := BoxMesh.new()
+        blade_mesh.size = Vector3(0.035, 0.28 + float(j % 3) * 0.06, 0.045)
+        blade.mesh = blade_mesh
+        blade.position = Vector3(cos(float(j) * 1.25) * 0.12, blade_mesh.size.y * 0.5, sin(float(j) * 1.25) * 0.12)
+        blade.rotation.z = sin(float(j) * 2.0) * 0.24
+        blade.material_override = mat
+        patch.add_child(blade)
+    add_child(patch)
+
+func _create_bush(pos: Vector3) -> void:
+    var bush := Node3D.new()
+    bush.position = pos
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.08, 0.23, 0.10)
+    mat.roughness = 0.94
+    for j in range(4):
+        var leaf := MeshInstance3D.new()
+        var leaf_mesh := SphereMesh.new()
+        leaf_mesh.radius = 0.42
+        leaf_mesh.height = 0.72
+        leaf.mesh = leaf_mesh
+        leaf.position = Vector3(cos(float(j) * TAU / 4.0) * 0.28, 0.35 + float(j % 2) * 0.12, sin(float(j) * TAU / 4.0) * 0.28)
+        leaf.material_override = mat
+        bush.add_child(leaf)
+    add_child(bush)
 
 func _create_player() -> void:
     hero = PlayerScript.new()
