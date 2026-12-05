@@ -10,6 +10,10 @@ var health: int = 50
 var attack_timer: float = 0.0
 var defeated: bool = false
 var player: Node3D
+var body_visual: Node3D
+var body_material: StandardMaterial3D
+var attack_busy: bool = false
+var anim_time: float = 0.0
 
 func _ready() -> void:
     health = max_health
@@ -20,66 +24,113 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
     if defeated:
         return
+    anim_time += delta
     attack_timer = maxf(0.0, attack_timer - delta)
     if not is_instance_valid(player):
         player = get_tree().get_first_node_in_group("player")
         return
-
     var offset := player.global_position - global_position
     offset.y = 0.0
     var distance := offset.length()
-    if distance > 1.25 and distance < 13.0:
+    if distance > 1.35 and distance < 13.0 and not attack_busy:
         var direction := offset.normalized()
         velocity.x = direction.x * move_speed
         velocity.z = direction.z * move_speed
-        rotation.y = atan2(-direction.x, -direction.z)
+        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
+        body_visual.position.y = 0.78 + absf(sin(anim_time * 9.0)) * 0.06
     else:
-        velocity.x = move_toward(velocity.x, 0.0, move_speed)
-        velocity.z = move_toward(velocity.z, 0.0, move_speed)
-
-    if distance <= 1.5 and attack_timer <= 0.0:
-        attack_timer = 1.3
-        if player.has_method("take_damage"):
-            player.take_damage(damage)
-
+        velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
+        velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
+        body_visual.position.y = 0.78 + sin(anim_time * 2.0) * 0.018
+    if distance <= 1.65 and attack_timer <= 0.0 and not attack_busy:
+        _perform_attack()
     if not is_on_floor():
         velocity.y -= 24.0 * delta
     else:
         velocity.y = 0.0
     move_and_slide()
 
-func take_damage(amount: int) -> void:
+func _perform_attack() -> void:
+    attack_timer = 1.45
+    attack_busy = true
+    var slash := create_tween()
+    slash.tween_property(body_visual, "rotation:z", -0.35, 0.16)
+    slash.tween_property(body_visual, "rotation:z", 0.28, 0.12)
+    slash.tween_callback(func():
+        if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 1.9 and player.has_method("take_damage"):
+            player.take_damage(damage)
+    )
+    slash.tween_property(body_visual, "rotation:z", 0.0, 0.2)
+    slash.tween_callback(func(): attack_busy = false)
+
+func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void:
     if defeated:
         return
     health -= amount
+    if attacker_position != Vector3.ZERO:
+        var push := (global_position - attacker_position).normalized()
+        global_position += push * 0.28
+    var flash := create_tween()
+    flash.tween_property(body_material, "albedo_color", Color(1.0, 0.25, 0.16), 0.06)
+    flash.tween_property(body_material, "albedo_color", Color(0.30, 0.48, 0.20), 0.2)
     if health <= 0:
         defeated = true
         var hero := get_tree().get_first_node_in_group("player")
         if is_instance_valid(hero) and hero.has_method("gain_experience"):
             hero.gain_experience(experience_reward)
-        queue_free()
+        var death := create_tween()
+        death.tween_property(body_visual, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
+        death.parallel().tween_property(body_visual, "rotation:z", 1.3, 0.28)
+        death.tween_callback(queue_free)
 
 func _build_enemy() -> void:
+    body_visual = Node3D.new()
+    add_child(body_visual)
     var body := MeshInstance3D.new()
     var mesh := CapsuleMesh.new()
-    mesh.radius = 0.43
-    mesh.height = 1.25
+    mesh.radius = 0.39
+    mesh.height = 1.2
     body.mesh = mesh
-    body.position.y = 0.78
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.34, 0.52, 0.25)
-    body.material_override = material
-    add_child(body)
+    body.position.y = 0.68
+    body_material = StandardMaterial3D.new()
+    body_material.albedo_color = Color(0.30, 0.48, 0.20)
+    body_material.roughness = 0.9
+    body.material_override = body_material
+    body_visual.add_child(body)
+
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.3
+    head_mesh.height = 0.55
+    head.mesh = head_mesh
+    head.position = Vector3(0.0, 1.42, -0.03)
+    head.material_override = body_material
+    body_visual.add_child(head)
+
+    var ear_mat := StandardMaterial3D.new()
+    ear_mat.albedo_color = Color(0.42, 0.56, 0.25)
+    for side in [-1.0, 1.0]:
+        var ear := MeshInstance3D.new()
+        var ear_mesh := SphereMesh.new()
+        ear_mesh.radius = 0.12
+        ear_mesh.height = 0.28
+        ear.mesh = ear_mesh
+        ear.position = Vector3(side * 0.28, 1.45, -0.02)
+        ear.scale = Vector3(0.7, 1.0, 0.6)
+        ear.material_override = ear_mat
+        body_visual.add_child(ear)
 
     var eyes := MeshInstance3D.new()
     var eye_mesh := BoxMesh.new()
-    eye_mesh.size = Vector3(0.34, 0.08, 0.08)
+    eye_mesh.size = Vector3(0.28, 0.07, 0.07)
     eyes.mesh = eye_mesh
-    eyes.position = Vector3(0.0, 1.05, -0.38)
+    eyes.position = Vector3(0.0, 1.48, -0.29)
     var eye_material := StandardMaterial3D.new()
-    eye_material.albedo_color = Color(0.95, 0.18, 0.08)
+    eye_material.albedo_color = Color(1.0, 0.16, 0.04)
+    eye_material.emission_enabled = true
+    eye_material.emission = Color(0.8, 0.06, 0.01)
     eyes.material_override = eye_material
-    add_child(eyes)
+    body_visual.add_child(eyes)
 
     var collision := CollisionShape3D.new()
     var shape := CapsuleShape3D.new()
