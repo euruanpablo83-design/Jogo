@@ -11,11 +11,9 @@ var level_label: Label
 var xp_label: Label
 var message_label: Label
 var move_joystick: EldoriaVirtualJoystick
-var look_joystick: EldoriaVirtualJoystick
 var camera_yaw: float = 0.785
 var camera_pitch: float = 0.82
 var camera_distance: float = 18.0
-var look_input: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
     _create_environment()
@@ -31,10 +29,6 @@ func _process(delta: float) -> void:
     if is_instance_valid(hero) and is_instance_valid(camera):
         if is_instance_valid(move_joystick):
             hero.move_input = move_joystick.value
-        if is_instance_valid(look_joystick):
-            look_input = look_joystick.value
-        camera_yaw -= look_input.x * delta * 2.5
-        camera_pitch = clampf(camera_pitch + look_input.y * delta * 1.8, 0.38, 1.25)
         hero.camera_yaw = camera_yaw
         var target := hero.global_position + Vector3(0.0, 0.8, 0.0)
         var horizontal := cos(camera_pitch) * camera_distance
@@ -190,20 +184,6 @@ func _create_hud() -> void:
     move_joystick.offset_right = 188.0
     move_joystick.offset_bottom = -30.0
     layer.add_child(move_joystick)
-
-    look_joystick = JoystickScript.new()
-    look_joystick.name = "CameraJoystick"
-    look_joystick.base_color = Color(0.10, 0.14, 0.19, 0.38)
-    look_joystick.knob_color = Color(0.78, 0.84, 0.92, 0.68)
-    look_joystick.anchor_left = 1.0
-    look_joystick.anchor_right = 1.0
-    look_joystick.anchor_top = 1.0
-    look_joystick.anchor_bottom = 1.0
-    look_joystick.offset_left = -188.0
-    look_joystick.offset_top = -190.0
-    look_joystick.offset_right = -28.0
-    look_joystick.offset_bottom = -30.0
-    layer.add_child(look_joystick)
 
     var attack_button := Button.new()
     attack_button.text = "⚔  ATACAR"
