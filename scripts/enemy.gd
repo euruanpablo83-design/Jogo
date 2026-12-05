@@ -126,6 +126,7 @@ func _build_enemy() -> void:
                 model_instance.scale = Vector3.ONE * (0.82 if "minion-a01" in model_path else 1.0)
                 model_instance.rotation.y = PI
                 body_visual.add_child(model_instance)
+                model_instance.position.y = _model_floor_offset(model_instance)
                 animation_player = _find_animation_player(model_instance)
                 using_imported_model = animation_player != null
                 if using_imported_model:
@@ -175,6 +176,32 @@ func _build_enemy() -> void:
     eye_material.emission = Color(0.8, 0.06, 0.01)
     eyes.material_override = eye_material
     body_visual.add_child(eyes)
+
+func _model_floor_offset(root: Node3D) -> float:
+    var bounds := _collect_model_bounds(root, root)
+    if bounds.size.y <= 0.01:
+        return 0.0
+    return -bounds.position.y
+
+func _collect_model_bounds(node: Node, root: Node3D) -> AABB:
+    var combined := AABB()
+    var has_bounds := false
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh_node := node as MeshInstance3D
+        var local_transform := root.global_transform.affine_inverse() * mesh_node.global_transform
+        var mesh_bounds: AABB = mesh_node.mesh.get_aabb() * local_transform
+        combined = mesh_bounds
+        has_bounds = true
+    for child in node.get_children():
+        if child is Node3D:
+            var child_bounds := _collect_model_bounds(child, root)
+            if child_bounds.size.length_squared() > 0.0001:
+                if has_bounds:
+                    combined = combined.merge(child_bounds)
+                else:
+                    combined = child_bounds
+                    has_bounds = true
+    return combined if has_bounds else AABB()
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:
