@@ -102,12 +102,13 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p10 := Vector3(x1, _terrain_height(wx1, wz0), z0)
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
+            # Winding horario visto de cima: faces voltadas para a câmera superior.
             terrain_tool.set_uv(Vector2(0.0, 0.0)); terrain_tool.add_vertex(p00)
-            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
             terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
             terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_vertex(p10)
             terrain_tool.set_uv(Vector2(1.0, 1.0)); terrain_tool.add_vertex(p11)
+            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_vertex(p01)
     terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
@@ -115,12 +116,20 @@ func _generate_chunk(coord: Vector2i) -> void:
     var terrain_mat := StandardMaterial3D.new()
     terrain_mat.albedo_color = Color(0.30, 0.39, 0.20)
     terrain_mat.roughness = 1.0
-    terrain_mat.vertex_color_use_as_albedo = false
+    terrain_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
     ground_mesh.material_override = terrain_mat
     ground.add_child(ground_mesh)
     var terrain_collision := CollisionShape3D.new()
     terrain_collision.shape = terrain_mesh.create_trimesh_shape()
     ground.add_child(terrain_collision)
+    # Piso de segurança invisível abaixo do relevo: evita queda infinita caso
+    # alguma face do terreno falhe na colisão em aparelhos móveis.
+    var safety_floor := CollisionShape3D.new()
+    var safety_shape := BoxShape3D.new()
+    safety_shape.size = Vector3(CHUNK_SIZE, 0.5, CHUNK_SIZE)
+    safety_floor.shape = safety_shape
+    safety_floor.position.y = -1.65
+    ground.add_child(safety_floor)
     chunk.add_child(ground)
 
     var rng := RandomNumberGenerator.new()
