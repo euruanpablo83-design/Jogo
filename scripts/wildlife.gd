@@ -58,12 +58,24 @@ func _physics_process(delta: float) -> void:
 func _build_animal() -> void:
     visual = Node3D.new()
     add_child(visual)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.28
+    shape.height = 0.95
+    collision.shape = shape
+    collision.position.y = 0.48
+    add_child(collision)
     if ResourceLoader.exists(model_path):
         var packed := load(model_path) as PackedScene
         if packed != null:
             model_instance = packed.instantiate() as Node3D
             if model_instance != null:
-                model_instance.scale = Vector3.ONE * 0.85
+                var model_scale := 0.24
+                if "Doe" in model_path:
+                    model_scale = 0.38
+                elif "WildBoar" in model_path:
+                    model_scale = 0.32
+                model_instance.scale = Vector3.ONE * model_scale
                 model_instance.rotation.y = PI
                 visual.add_child(model_instance)
                 animation_player = _find_animation_player(model_instance)
@@ -111,14 +123,6 @@ func _build_animal() -> void:
             leg.position = Vector3(x, 0.25, z)
             leg.material_override = coat
             visual.add_child(leg)
-    var collision := CollisionShape3D.new()
-    var shape := CapsuleShape3D.new()
-    shape.radius = 0.32
-    shape.height = 1.1
-    collision.shape = shape
-    collision.position.y = 0.55
-    add_child(collision)
-
 func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:
         return node as AnimationPlayer
