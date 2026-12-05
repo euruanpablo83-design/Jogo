@@ -14,12 +14,17 @@ var body_visual: Node3D
 var body_material: StandardMaterial3D
 var attack_busy: bool = false
 var anim_time: float = 0.0
+@export var model_path: String = "res://assets/creatures/minion-a01.glb"
+var model_instance: Node3D
+var animation_player: AnimationPlayer
+var using_imported_model: bool = false
 
 func _ready() -> void:
     health = max_health
     add_to_group("enemies")
     player = get_tree().get_first_node_in_group("player")
     _build_enemy()
+    _play_model_animation("idle")
 
 func _physics_process(delta: float) -> void:
     if defeated:
@@ -37,11 +42,17 @@ func _physics_process(delta: float) -> void:
         velocity.x = direction.x * move_speed
         velocity.z = direction.z * move_speed
         rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
-        body_visual.position.y = 0.78 + absf(sin(anim_time * 9.0)) * 0.06
+        if using_imported_model:
+            _play_model_animation("walk")
+        else:
+            body_visual.position.y = 0.78 + absf(sin(anim_time * 9.0)) * 0.06
     else:
         velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
         velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
-        body_visual.position.y = 0.78 + sin(anim_time * 2.0) * 0.018
+        if using_imported_model:
+            _play_model_animation("idle")
+        else:
+            body_visual.position.y = 0.78 + sin(anim_time * 2.0) * 0.018
     if distance <= 1.65 and attack_timer <= 0.0 and not attack_busy:
         _perform_attack()
     if not is_on_floor():
@@ -53,6 +64,8 @@ func _physics_process(delta: float) -> void:
 func _perform_attack() -> void:
     attack_timer = 1.45
     attack_busy = true
+    if using_imported_model:
+        _play_model_animation("attack", false)
     var slash := create_tween()
     slash.tween_property(body_visual, "rotation:z", -0.35, 0.16)
     slash.tween_property(body_visual, "rotation:z", 0.28, 0.12)
@@ -70,22 +83,45 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
     if attacker_position != Vector3.ZERO:
         var push := (global_position - attacker_position).normalized()
         global_position += push * 0.28
-    var flash := create_tween()
-    flash.tween_property(body_material, "albedo_color", Color(1.0, 0.25, 0.16), 0.06)
-    flash.tween_property(body_material, "albedo_color", Color(0.30, 0.48, 0.20), 0.2)
+    if using_imported_model and is_instance_valid(model_instance):
+        var flash := create_tween()
+        flash.tween_property(model_instance, "modulate", Color(1.0, 0.35, 0.28), 0.06)
+        flash.tween_property(model_instance, "modulate", Color.WHITE, 0.2)
+    elif is_instance_valid(body_material):
+        var flash := create_tween()
+        flash.tween_property(body_material, "albedo_color", Color(1.0, 0.25, 0.16), 0.06)
+        flash.tween_property(body_material, "albedo_color", Color(0.30, 0.48, 0.20), 0.2)
     if health <= 0:
         defeated = true
         var hero := get_tree().get_first_node_in_group("player")
         if is_instance_valid(hero) and hero.has_method("gain_experience"):
             hero.gain_experience(experience_reward)
-        var death := create_tween()
-        death.tween_property(body_visual, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
-        death.parallel().tween_property(body_visual, "rotation:z", 1.3, 0.28)
-        death.tween_callback(queue_free)
+        if using_imported_model:
+            _play_model_animation("dead", false)
+            var death := create_tween()
+            death.tween_interval(1.6)
+            death.tween_callback(queue_free)
+        else:
+            var death := create_tween()
+            death.tween_property(body_visual, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
+            death.parallel().tween_property(body_visual, "rotation:z", 1.3, 0.28)
+            death.tween_callback(queue_free)
 
 func _build_enemy() -> void:
     body_visual = Node3D.new()
     add_child(body_visual)
+    if ResourceLoader.exists(model_path):
+        var packed := load(model_path) as PackedScene
+        if packed != null:
+            model_instance = packed.instantiate() as Node3D
+            if model_instance != null:
+                model_instance.scale = Vector3.ONE * (0.82 if "minion-a01" in model_path else 1.0)
+                model_instance.rotation.y = PI
+                body_visual.add_child(model_instance)
+                animation_player = _find_animation_player(model_instance)
+                using_imported_model = animation_player != null
+                if using_imported_model:
+                    return
     var body := MeshInstance3D.new()
     var mesh := CapsuleMesh.new()
     mesh.radius = 0.39
@@ -139,3 +175,23 @@ func _build_enemy() -> void:
     collision.shape = shape
     collision.position.y = 0.8
     add_child(collision)
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found := _find_animation_player(child)
+        if found != null:
+            return found
+    return null
+
+func _play_model_animation(wanted: String, looped: bool = true) -> void:
+    if not is_instance_valid(animation_player):
+        return
+    for clip in animation_player.get_animation_list():
+        if clip.to_lower() == wanted.to_lower():
+            if animation_player.current_animation != clip or not animation_player.is_playing():
+                animation_player.play(clip)
+            return
+    if wanted != "idle":
+        _play_model_animation("idle")
