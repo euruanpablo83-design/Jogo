@@ -7,7 +7,7 @@ on:
     paths:
       - '**.gd'
       - '**.tscn'
-      - '**.tres'
+      - '**.tres'\n      - 'scripts/**'\n      - 'assets/**'
       - 'project.godot'
       - 'export_presets.cfg'
       - '.github/workflows/android-apk.yml'
@@ -69,6 +69,17 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
+
+      - name: Download free CC0 creature models
+        shell: bash
+        run: |
+          mkdir -p assets/creatures
+          curl -fL --retry 3 https://gobkit.com/freebies/minion/minion-a01.glb -o assets/creatures/minion-a01.glb
+          curl -fL --retry 3 https://gobkit.com/freebies/minion/minion-b01.glb -o assets/creatures/minion-b01.glb
+          curl -fL --retry 3 https://gobkit.com/freebies/animal006/Doe.glb -o assets/creatures/Doe.glb
+          curl -fL --retry 3 https://gobkit.com/freebies/animal006/Fox.glb -o assets/creatures/Fox.glb
+          curl -fL --retry 3 https://gobkit.com/freebies/animal012/WildBoar.glb -o assets/creatures/WildBoar.glb
+          test $(find assets/creatures -name '*.glb' -size +1k | wc -l) -eq 5
 
       - name: Import project resources
         run: ./Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit
