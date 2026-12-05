@@ -5,21 +5,27 @@ signal health_changed(current: int, maximum: int)
 signal experience_changed(current: int, needed: int, level: int)
 
 @export var move_speed: float = 5.5
-@export var max_health: int = 110
+@export var max_health: int = 120
 @export var attack_damage: int = 25
-@export var attack_range: float = 2.6
+@export var attack_range: float = 2.8
 
-var health: int = 100
-var experience: int = 75
-var level: int = 2
+var health: int = 112
+var experience: int = 50
+var level: int = 3
 var attack_cooldown: float = 0.0
 var invulnerability: float = 0.0
 var anim_time: float = 0.0
 var attacking: bool = false
+var move_input: Vector2 = Vector2.ZERO
+var camera_yaw: float = 0.0
 var body_visual: Node3D
 var sword_pivot: Node3D
-var sword_mesh: MeshInstance3D
 var hit_flash: StandardMaterial3D
+var left_arm: Node3D
+var right_arm: Node3D
+var left_leg: Node3D
+var right_leg: Node3D
+var locomotion_blend: float = 0.0
 
 func _ready() -> void:
     health = max_health - 8
@@ -32,21 +38,48 @@ func _physics_process(delta: float) -> void:
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     invulnerability = maxf(0.0, invulnerability - delta)
     anim_time += delta
-    var input_dir := Vector2(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"), Input.get_action_strength("move_down") - Input.get_action_strength("move_up"))
-    var direction := Vector3(input_dir.x, 0.0, input_dir.y).normalized()
-    velocity.x = direction.x * move_speed
-    velocity.z = direction.z * move_speed
-    if direction.length() > 0.05 and not attacking:
-        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 12.0)
-    if body_visual:
-        var moving := direction.length() > 0.05
-        body_visual.position.y = 0.92 + (sin(anim_time * 11.0) * 0.055 if moving else sin(anim_time * 2.0) * 0.018)
-        body_visual.rotation.z = sin(anim_time * 11.0) * 0.035 if moving else 0.0
+
+    var keyboard := Vector2(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"), Input.get_action_strength("move_down") - Input.get_action_strength("move_up"))
+    var input_vector := move_input
+    if keyboard.length() > 0.1:
+        input_vector = keyboard
+    input_vector = input_vector.limit_length(1.0)
+    var direction := Vector3(input_vector.x, 0.0, input_vector.y).rotated(Vector3.UP, camera_yaw)
+    var target_speed := move_speed * minf(input_vector.length(), 1.0)
+    var acceleration := 24.0 if input_vector.length() > 0.08 else 30.0
+    velocity.x = move_toward(velocity.x, direction.x * target_speed, acceleration * delta)
+    velocity.z = move_toward(velocity.z, direction.z * target_speed, acceleration * delta)
+
+    var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+    var moving := horizontal_speed > 0.18
+    if moving and not attacking:
+        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), minf(1.0, delta * 13.0))
+
+    var target_blend := clampf(horizontal_speed / move_speed, 0.0, 1.0)
+    locomotion_blend = move_toward(locomotion_blend, target_blend, delta * 5.5)
+    _animate_locomotion(delta, horizontal_speed)
+
     if not is_on_floor():
         velocity.y -= 24.0 * delta
     else:
         velocity.y = 0.0
     move_and_slide()
+
+func _animate_locomotion(delta: float, speed: float) -> void:
+    var moving := locomotion_blend > 0.03
+    var stride_speed := lerpf(2.0, 10.5, locomotion_blend)
+    var swing := sin(anim_time * stride_speed) * locomotion_blend
+    body_visual.position.y = 0.92 + absf(sin(anim_time * stride_speed)) * 0.075 * locomotion_blend
+    body_visual.rotation.z = lerpf(body_visual.rotation.z, -swing * 0.045, delta * 10.0)
+    left_arm.rotation.x = swing * 0.72
+    right_arm.rotation.x = -swing * 0.72
+    left_leg.rotation.x = -swing * 0.82
+    right_leg.rotation.x = swing * 0.82
+    if not moving:
+        left_arm.rotation.x = lerpf(left_arm.rotation.x, 0.0, delta * 8.0)
+        right_arm.rotation.x = lerpf(right_arm.rotation.x, 0.0, delta * 8.0)
+        left_leg.rotation.x = lerpf(left_leg.rotation.x, 0.0, delta * 8.0)
+        right_leg.rotation.x = lerpf(right_leg.rotation.x, 0.0, delta * 8.0)
 
 func attack() -> void:
     if attack_cooldown > 0.0 or attacking:
@@ -98,20 +131,37 @@ func gain_experience(amount: int) -> void:
     experience_changed.emit(experience, required, level)
     health_changed.emit(health, max_health)
 
+func _make_limb(parent: Node3D, offset: Vector3, dimensions: Vector3, material: Material) -> Node3D:
+    var pivot := Node3D.new()
+    pivot.position = offset
+    parent.add_child(pivot)
+    var limb := MeshInstance3D.new()
+    var mesh := CapsuleMesh.new()
+    mesh.radius = dimensions.x
+    mesh.height = dimensions.y
+    limb.mesh = mesh
+    limb.position.y = -dimensions.y * 0.42
+    limb.material_override = material
+    pivot.add_child(limb)
+    return pivot
+
 func _build_character() -> void:
     body_visual = Node3D.new()
     body_visual.name = "AnimatedBody"
     add_child(body_visual)
+
+    var armor := StandardMaterial3D.new()
+    armor.albedo_color = Color(0.22, 0.36, 0.52)
+    armor.roughness = 0.72
+    hit_flash = armor
+
     var body := MeshInstance3D.new()
     var body_mesh := CapsuleMesh.new()
-    body_mesh.radius = 0.38
-    body_mesh.height = 1.35
+    body_mesh.radius = 0.36
+    body_mesh.height = 1.25
     body.mesh = body_mesh
-    body.position.y = 0.72
-    hit_flash = StandardMaterial3D.new()
-    hit_flash.albedo_color = Color(0.22, 0.34, 0.48)
-    hit_flash.roughness = 0.72
-    body.material_override = hit_flash
+    body.position.y = 0.76
+    body.material_override = armor
     body_visual.add_child(body)
 
     var chest := MeshInstance3D.new()
@@ -124,14 +174,14 @@ func _build_character() -> void:
     chest.material_override = leather
     body_visual.add_child(chest)
 
+    var skin := StandardMaterial3D.new()
+    skin.albedo_color = Color(0.82, 0.65, 0.48)
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
     head_mesh.radius = 0.25
     head_mesh.height = 0.5
     head.mesh = head_mesh
     head.position.y = 1.58
-    var skin := StandardMaterial3D.new()
-    skin.albedo_color = Color(0.82, 0.65, 0.48)
     head.material_override = skin
     body_visual.add_child(head)
 
@@ -146,8 +196,15 @@ func _build_character() -> void:
     hair.material_override = hair_mat
     body_visual.add_child(hair)
 
+    left_arm = _make_limb(body_visual, Vector3(-0.43, 1.12, 0.0), Vector3(0.12, 0.66, 0.12), skin)
+    right_arm = _make_limb(body_visual, Vector3(0.43, 1.12, 0.0), Vector3(0.12, 0.66, 0.12), skin)
+    var trousers := StandardMaterial3D.new()
+    trousers.albedo_color = Color(0.16, 0.20, 0.25)
+    left_leg = _make_limb(body_visual, Vector3(-0.19, 0.48, 0.0), Vector3(0.15, 0.72, 0.15), trousers)
+    right_leg = _make_limb(body_visual, Vector3(0.19, 0.48, 0.0), Vector3(0.15, 0.72, 0.15), trousers)
+
     sword_pivot = Node3D.new()
-    sword_pivot.position = Vector3(0.42, 1.0, -0.08)
+    sword_pivot.position = Vector3(0.48, 1.0, -0.08)
     body_visual.add_child(sword_pivot)
     var handle := MeshInstance3D.new()
     var handle_mesh := CylinderMesh.new()
@@ -160,7 +217,7 @@ func _build_character() -> void:
     gold.albedo_color = Color(0.72, 0.48, 0.16)
     handle.material_override = gold
     sword_pivot.add_child(handle)
-    sword_mesh = MeshInstance3D.new()
+    var sword_mesh := MeshInstance3D.new()
     var blade := BoxMesh.new()
     blade.size = Vector3(0.095, 0.88, 0.045)
     sword_mesh.mesh = blade
