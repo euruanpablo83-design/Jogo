@@ -22,8 +22,8 @@ var chunk_update_timer: float = 0.0
 
 func _ready() -> void:
     _create_environment()
-    _update_chunks(true)
     _create_player()
+    _update_chunks(true)
     _spawn_enemies()
     _create_camera()
     _create_hud()
