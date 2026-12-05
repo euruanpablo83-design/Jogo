@@ -3,6 +3,7 @@ extends Node3D
 const PlayerScript = preload("res://scripts/player.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const JoystickScript = preload("res://scripts/virtual_joystick.gd")
+const WildlifeScript = preload("res://scripts/wildlife.gd")
 
 var hero: EldoriaPlayer
 var camera: Camera3D
@@ -19,17 +20,26 @@ const LOAD_RADIUS: int = 2
 const UNLOAD_RADIUS: int = 3
 var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
+var population_timer: float = 2.0
+var spawn_rng := RandomNumberGenerator.new()
+const MAX_HOSTILES: int = 8
+const MAX_WILDLIFE: int = 5
 
 func _ready() -> void:
     _create_environment()
     _create_player()
     _update_chunks(true)
+    spawn_rng.randomize()
     _spawn_enemies()
     _create_camera()
     _create_hud()
     _refresh_hud()
 
 func _process(delta: float) -> void:
+    population_timer -= delta
+    if population_timer <= 0.0 and is_instance_valid(hero):
+        population_timer = 2.5
+        _maintain_population()
     chunk_update_timer -= delta
     if chunk_update_timer <= 0.0 and is_instance_valid(hero):
         chunk_update_timer = 0.45
@@ -324,13 +334,47 @@ func _create_player() -> void:
     add_child(hero)
 
 func _spawn_enemies() -> void:
-    var positions := [Vector3(5.0, 0.0, 2.0), Vector3(-6.0, 0.0, -3.0), Vector3(8.0, 0.0, -7.0), Vector3(-10.0, 0.0, 8.0), Vector3(2.0, 0.0, 12.0)]
-    for i in range(positions.size()):
-        var enemy: EldoriaEnemy = EnemyScript.new()
-        enemy.name = "Goblin_%02d" % (i + 1)
-        enemy.position = positions[i]
-        add_child(enemy)
+    _maintain_population()
 
+func _maintain_population() -> void:
+    if not is_instance_valid(hero):
+        return
+    var hostiles := get_tree().get_nodes_in_group("enemies")
+    var wildlife := get_tree().get_nodes_in_group("wildlife")
+    if hostiles.size() < MAX_HOSTILES:
+        _spawn_hostile()
+    elif wildlife.size() < MAX_WILDLIFE and spawn_rng.randf() < 0.75:
+        _spawn_wildlife()
+
+func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3:
+    var angle := spawn_rng.randf_range(0.0, TAU)
+    var distance := spawn_rng.randf_range(min_distance, max_distance)
+    return hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+
+func _spawn_hostile() -> void:
+    var enemy: EldoriaEnemy = EnemyScript.new()
+    var is_monster := spawn_rng.randf() < 0.22
+    if is_monster:
+        enemy.name = "Monstro_%d" % spawn_rng.randi()
+        enemy.max_health = 95
+        enemy.damage = 15
+        enemy.move_speed = 2.35
+        enemy.experience_reward = 70
+        enemy.scale = Vector3(1.35, 1.35, 1.35)
+    else:
+        enemy.name = "Goblin_%d" % spawn_rng.randi()
+        enemy.max_health = 50
+        enemy.damage = 8
+        enemy.move_speed = 2.0
+        enemy.experience_reward = 35
+    enemy.position = _random_spawn_position(15.0, 26.0)
+    add_child(enemy)
+
+func _spawn_wildlife() -> void:
+    var animal: CharacterBody3D = WildlifeScript.new()
+    animal.name = "Animal_%d" % spawn_rng.randi()
+    animal.position = _random_spawn_position(8.0, 23.0)
+    add_child(animal)
 func _create_camera() -> void:
     camera = Camera3D.new()
     camera.name = "OrbitCamera"
