@@ -5,6 +5,7 @@ var direction := Vector3.ZERO
 var speed := 0.65
 
 func _ready() -> void:
+    add_to_group("village_npcs")
     wander_time = randf_range(1.0, 4.0)
 
 func _process(delta: float) -> void:
