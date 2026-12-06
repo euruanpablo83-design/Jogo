@@ -28,6 +28,8 @@ var right_leg: Node3D
 var locomotion_blend: float = 0.0
 
 func _ready() -> void:
+    floor_snap_length = 0.85
+    floor_max_angle = deg_to_rad(55.0)
     health = max_health - 8
     add_to_group("player")
     _build_character()
