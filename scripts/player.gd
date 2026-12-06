@@ -68,6 +68,10 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
 func _animate_locomotion(delta: float, speed: float) -> void:
+    if not is_instance_valid(left_arm) or not is_instance_valid(right_arm) or not is_instance_valid(left_leg) or not is_instance_valid(right_leg):
+        if is_instance_valid(body_visual):
+            body_visual.position.y = 0.92 + absf(sin(anim_time * 3.0)) * 0.025 * locomotion_blend
+        return
     var moving := locomotion_blend > 0.03
     var stride_speed := lerpf(2.0, 10.5, locomotion_blend)
     var swing := sin(anim_time * stride_speed) * locomotion_blend
@@ -88,10 +92,11 @@ func attack() -> void:
         return
     attack_cooldown = 0.62
     attacking = true
-    var windup := create_tween()
-    windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 1.05), 0.12)
-    windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, -1.35), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    windup.tween_callback(_finish_attack_animation).set_delay(0.12)
+    if is_instance_valid(sword_pivot):
+        var windup := create_tween()
+        windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 1.05), 0.12)
+        windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, -1.35), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+        windup.tween_callback(_finish_attack_animation).set_delay(0.12)
     var forward := -global_transform.basis.z
     for enemy in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(enemy):
@@ -151,6 +156,27 @@ func _build_character() -> void:
     body_visual = Node3D.new()
     body_visual.name = "AnimatedBody"
     add_child(body_visual)
+
+    var imported_path := "res://assets/npcs/Knight.glb"
+    if ResourceLoader.exists(imported_path):
+        var imported_scene := load(imported_path) as PackedScene
+        if imported_scene != null:
+            var imported_hero := imported_scene.instantiate() as Node3D
+            if imported_hero != null:
+                imported_hero.name = "KnightVisual"
+                imported_hero.scale = Vector3.ONE * 0.95
+                body_visual.add_child(imported_hero)
+                var imported_armor := StandardMaterial3D.new()
+                imported_armor.albedo_color = Color(0.22, 0.36, 0.52)
+                hit_flash = imported_armor
+                var imported_collision := CollisionShape3D.new()
+                var imported_capsule := CapsuleShape3D.new()
+                imported_capsule.radius = 0.38
+                imported_capsule.height = 1.8
+                imported_collision.shape = imported_capsule
+                imported_collision.position.y = 0.9
+                add_child(imported_collision)
+                return
 
     var armor := StandardMaterial3D.new()
     armor.albedo_color = Color(0.22, 0.36, 0.52)
