@@ -46,12 +46,12 @@ func _physics_process(delta: float) -> void:
         if using_imported_model:
             _play_model_animation("walk")
         else:
-            visual.position.y = 0.55 + absf(sin(anim_time * 8.0)) * 0.035
+            visual.position.y = absf(sin(anim_time * 8.0)) * 0.025
     else:
         if using_imported_model:
             _play_model_animation("idle")
         else:
-            visual.position.y = 0.55 + sin(anim_time * 2.0) * 0.012
+            visual.position.y = absf(sin(anim_time * 2.0)) * 0.01
     if not is_on_floor():
         velocity.y -= 24.0 * delta
     else:
