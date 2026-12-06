@@ -129,20 +129,30 @@ func _build_enemy() -> void:
                 model_instance.rotation.y = PI
                 body_visual.add_child(model_instance)
                 var bounds := _collect_model_bounds(model_instance, model_instance)
-                var target_height := 1.48
+                var target_height := 1.42
+                var max_width := 1.05
                 if "minion-a01" in model_path or "minion-b01" in model_path:
-                    target_height = 1.32
+                    target_height = 1.12
+                    max_width = 0.9
                 elif "Skeleton" in model_path:
-                    target_height = 1.62
+                    target_height = 1.48
+                    max_width = 0.95
                 elif "Slime" in model_path:
-                    target_height = 0.95
-                elif "Bat" in model_path:
                     target_height = 0.78
+                    max_width = 1.0
+                elif "Bat" in model_path:
+                    target_height = 0.62
+                    max_width = 1.1
                 if bounds.size.y > 0.01:
-                    model_instance.scale = Vector3.ONE * (target_height / bounds.size.y)
+                    var height_scale := target_height / bounds.size.y
+                    var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+                    var width_scale := max_width / horizontal_size if horizontal_size > 0.01 else height_scale
+                    var model_scale := minf(height_scale, width_scale)
+                    model_instance.scale = Vector3.ONE * model_scale
+                    model_instance.position.y = -bounds.position.y * model_scale + 0.025
                 else:
-                    model_instance.scale = Vector3.ONE * 0.3
-                model_instance.position.y = _model_floor_offset(model_instance)
+                    model_instance.scale = Vector3.ONE * 0.28
+                    model_instance.position.y = 0.025
                 animation_player = _find_animation_player(model_instance)
                 using_imported_model = animation_player != null
                 if using_imported_model:
