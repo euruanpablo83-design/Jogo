@@ -102,20 +102,21 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p10 := Vector3(x1, _terrain_height(wx1, wz0), z0)
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
-            # Ordem anti-horária vista de cima: normais e colisão apontam para +Y.
-            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz0 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p00)
-            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz1 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p11)
+            # Dois triangulos com UVs de mundo consistentes. A normal e calculada da geometria inclinada.
+            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p00)
+            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p11)
+    terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
     ground_mesh.mesh = terrain_mesh
     var terrain_shader := Shader.new()
     terrain_shader.code = """
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -145,6 +146,7 @@ void fragment() {
     var terrain_material := ShaderMaterial.new()
     terrain_material.shader = terrain_shader
     ground_mesh.material_override = terrain_material
+    ground_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     ground.add_child(ground_mesh)
     var terrain_collision := CollisionShape3D.new()
     terrain_collision.shape = terrain_mesh.create_trimesh_shape()
