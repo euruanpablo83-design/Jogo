@@ -125,9 +125,22 @@ func _build_enemy() -> void:
         if packed != null:
             model_instance = packed.instantiate() as Node3D
             if model_instance != null:
-                model_instance.scale = Vector3.ONE * (0.82 if "minion-a01" in model_path else 1.0)
                 model_instance.rotation.y = PI
                 body_visual.add_child(model_instance)
+                var bounds := _collect_model_bounds(model_instance, model_instance)
+                var target_height := 1.48
+                if "minion-a01" in model_path or "minion-b01" in model_path:
+                    target_height = 1.32
+                elif "Skeleton" in model_path:
+                    target_height = 1.62
+                elif "Slime" in model_path:
+                    target_height = 0.95
+                elif "Bat" in model_path:
+                    target_height = 0.78
+                if bounds.size.y > 0.01:
+                    model_instance.scale = Vector3.ONE * (target_height / bounds.size.y)
+                else:
+                    model_instance.scale = Vector3.ONE * 0.3
                 model_instance.position.y = _model_floor_offset(model_instance)
                 animation_player = _find_animation_player(model_instance)
                 using_imported_model = animation_player != null
@@ -217,12 +230,26 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 func _play_model_animation(wanted: String, looped: bool = true) -> void:
     if not is_instance_valid(animation_player):
         return
-    for clip in animation_player.get_animation_list():
-        if clip.to_lower() == wanted.to_lower():
-            var animation := animation_player.get_animation(clip)
-            animation.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
-            if animation_player.current_animation != clip or not animation_player.is_playing():
-                animation_player.play(clip)
-            return
-    if wanted != "idle":
-        _play_model_animation("idle")
+    var hints := []
+    match wanted:
+        "idle": hints = ["idle"]
+        "walk": hints = ["walking_a", "walking_b", "walking_c", "running_a", "walk", "run"]
+        "attack": hints = ["1h_melee_attack_chop", "melee_attack", "sword_attack", "attack", "spellcast"]
+        "hit": hints = ["hit_a", "hit_b", "hit", "hurt"]
+        "dead": hints = ["death_a", "death", "die"]
+    var chosen := ""
+    for hint in hints:
+        for clip in animation_player.get_animation_list():
+            var lower := String(clip).to_lower()
+            if lower.contains(hint) and not (wanted == "attack" and (lower.contains("idle") or lower.contains("hit"))):
+                chosen = String(clip)
+                break
+        if chosen != "":
+            break
+    if chosen == "":
+        return
+    var animation := animation_player.get_animation(chosen)
+    if animation != null:
+        animation.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
+    if animation_player.current_animation != chosen or not animation_player.is_playing():
+        animation_player.play(chosen, 0.1)
