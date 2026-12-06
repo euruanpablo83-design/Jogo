@@ -449,70 +449,46 @@ func _create_forest() -> void:
 
 func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     var tree_parent := parent if parent != null else self
-    # Reamostra a altura em coordenadas globais para alinhar a base ao terreno real do chunk.
+    # Usa a superfície triangular exata do terreno e uma árvore procedural
+    # com base conhecida. Assim a origem visual não depende do pivot do GLB.
     var ground_world := tree_parent.to_global(pos)
     ground_world.y = _terrain_surface_height(ground_world.x, ground_world.z)
     var grounded_pos := tree_parent.to_local(ground_world)
-    var tree_models := [
-        "res://assets/nature/CommonTree_1.glb",
-        "res://assets/nature/CommonTree_3.glb",
-        "res://assets/nature/BirchTree_2.glb",
-        "res://assets/nature/PineTree_1.glb"
-    ]
-    var model_path: String = tree_models[randi_range(0, tree_models.size() - 1)]
-    if ResourceLoader.exists(model_path):
-        var packed_tree := load(model_path) as PackedScene
-        if packed_tree != null:
-            var imported_tree := packed_tree.instantiate() as Node3D
-            if imported_tree != null:
-                imported_tree.rotation.y = randf_range(0.0, TAU)
-                tree_parent.add_child(imported_tree)
-                var tree_bounds := _scene_mesh_bounds(imported_tree, imported_tree)
-                var horizontal_size := maxf(tree_bounds.size.x, tree_bounds.size.z)
-                if tree_bounds.size.y >= 0.25 and tree_bounds.size.y <= 20.0 and horizontal_size >= 0.12 and horizontal_size <= 20.0:
-                    var target_tree_height := randf_range(3.4, 3.9)
-                    var height_scale := target_tree_height / tree_bounds.size.y
-                    var width_scale := 2.8 / horizontal_size
-                    var safe_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
-                    imported_tree.scale = Vector3.ONE * safe_scale
-                    imported_tree.position = grounded_pos + Vector3(0.0, -tree_bounds.position.y * safe_scale + 0.025, 0.0)
-                    return
-                imported_tree.queue_free()
     var tree := Node3D.new()
     tree.position = grounded_pos
-    tree.scale = Vector3(1.15, 1.25, 1.15)
+    tree.rotation.y = randf_range(0.0, TAU)
+    tree.scale = Vector3(1.0, 1.0, 1.0)
     var trunk := MeshInstance3D.new()
     var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.top_radius = 0.18
-    trunk_mesh.bottom_radius = 0.28
-    trunk_mesh.height = 1.8
+    trunk_mesh.top_radius = 0.16
+    trunk_mesh.bottom_radius = 0.25
+    trunk_mesh.height = 1.9
     trunk.mesh = trunk_mesh
-    trunk.position.y = 0.9
-    trunk.rotation.z = sin(pos.x * 1.7 + pos.z) * 0.07
+    trunk.position.y = 0.95
     var bark := StandardMaterial3D.new()
     bark.albedo_color = Color(0.22 + absf(sin(pos.x)) * 0.07, 0.12, 0.065)
     bark.roughness = 0.94
     trunk.material_override = bark
     tree.add_child(trunk)
-    var crown := MeshInstance3D.new()
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radius = 1.0
-    crown_mesh.height = 1.8
-    crown.mesh = crown_mesh
-    crown.position.y = 2.35
-    crown.scale = Vector3(1.0 + absf(sin(pos.x)) * 0.25, 0.9 + absf(cos(pos.z)) * 0.2, 1.0)
     var leaves := StandardMaterial3D.new()
     leaves.albedo_color = Color(0.075 + absf(sin(pos.x * 2.0)) * 0.07, 0.22 + absf(cos(pos.z)) * 0.12, 0.09)
     leaves.roughness = 0.88
+    var crown := MeshInstance3D.new()
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.0
+    crown_mesh.height = 1.9
+    crown.mesh = crown_mesh
+    crown.position.y = 2.55
+    crown.scale = Vector3(1.0, 1.0, 1.0)
     crown.material_override = leaves
     tree.add_child(crown)
     for j in range(3):
         var cluster := MeshInstance3D.new()
         var cluster_mesh := SphereMesh.new()
-        cluster_mesh.radius = 0.68
-        cluster_mesh.height = 1.25
+        cluster_mesh.radius = 0.72
+        cluster_mesh.height = 1.3
         cluster.mesh = cluster_mesh
-        cluster.position = Vector3(cos(float(j) * TAU / 3.0) * 0.53, 2.25 + float(j % 2) * 0.28, sin(float(j) * TAU / 3.0) * 0.53)
+        cluster.position = Vector3(cos(float(j) * TAU / 3.0) * 0.55, 2.35 + float(j % 2) * 0.32, sin(float(j) * TAU / 3.0) * 0.55)
         cluster.material_override = leaves
         tree.add_child(cluster)
     tree_parent.add_child(tree)
