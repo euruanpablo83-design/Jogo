@@ -35,3 +35,10 @@ Os modelos são usados como conteúdo do jogo, não como pacote independente de 
 - Arquivos: `assets/nature/*.glb` (CommonTree_1, CommonTree_3, BirchTree_2, PineTree_1).
 - Origem: Quaternius Ultimate Nature Pack, CC0 1.0: https://quaternius.com/packs/ultimatenature.html
 - Espelho dos modelos GLB: https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb/nature_pack
+
+
+## Personagens e animações humanoides — KayKit (Kay Lousberg)
+- Arquivos de personagens: `assets/npcs/*.glb` e modelos KayKit Adventurers usados nos NPCs.
+- O pacote KayKit Adventurers inclui personagens rigados e animações integradas ao esqueleto, como Idle, Walking, Running, ataques corpo a corpo, bloqueio, pulo, dano e morte.
+- Origem e licença: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 — CC0 1.0 Universal.
+- O jogo seleciona os clipes disponíveis no próprio GLB pelo nome real, sem presumir que todos os modelos tenham os mesmos nomes de animação.
