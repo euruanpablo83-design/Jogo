@@ -13,6 +13,10 @@ var level_label: Label
 var xp_label: Label
 var message_label: Label
 var move_joystick: EldoriaVirtualJoystick
+var interact_button: Button
+var dialogue_panel: PanelContainer
+var dialogue_label: Label
+var nearby_npc: Node3D
 var camera_yaw: float = 0.785
 var camera_pitch: float = 0.95
 var camera_distance: float = 13.5
@@ -48,6 +52,7 @@ func _process(delta: float) -> void:
         chunk_update_timer = 0.45
         _update_chunks(false)
     if is_instance_valid(hero) and is_instance_valid(camera):
+        _update_interaction_prompt()
         if is_instance_valid(move_joystick):
             hero.move_input = move_joystick.value
         hero.camera_yaw = camera_yaw
@@ -411,6 +416,25 @@ func _create_forest() -> void:
             _create_bush(Vector3(bx, 0.0, bz))
 
 func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
+    var tree_parent := parent if parent != null else self
+    var tree_models := [
+        "res://assets/nature/CommonTree_1.glb",
+        "res://assets/nature/CommonTree_3.glb",
+        "res://assets/nature/BirchTree_2.glb",
+        "res://assets/nature/PineTree_1.glb"
+    ]
+    var model_path: String = tree_models[randi_range(0, tree_models.size() - 1)]
+    if ResourceLoader.exists(model_path):
+        var packed_tree := load(model_path) as PackedScene
+        if packed_tree != null:
+            var imported_tree := packed_tree.instantiate() as Node3D
+            if imported_tree != null:
+                imported_tree.position = pos
+                var tree_scale := randf_range(0.82, 1.18)
+                imported_tree.scale = Vector3.ONE * tree_scale
+                imported_tree.rotation.y = randf_range(0.0, TAU)
+                tree_parent.add_child(imported_tree)
+                return
     var tree := Node3D.new()
     tree.position = pos
     tree.scale = Vector3(1.35, 1.5, 1.35)
@@ -448,7 +472,7 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
         cluster.position = Vector3(cos(float(j) * TAU / 3.0) * 0.53, 2.25 + float(j % 2) * 0.28, sin(float(j) * TAU / 3.0) * 0.53)
         cluster.material_override = leaves
         tree.add_child(cluster)
-    (parent if parent != null else self).add_child(tree)
+    tree_parent.add_child(tree)
 
 func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     var rock := MeshInstance3D.new()
@@ -634,6 +658,76 @@ func _create_hud() -> void:
     attack_button.add_theme_font_size_override("font_size", 20)
     attack_button.pressed.connect(_on_attack_pressed)
     layer.add_child(attack_button)
+
+    interact_button = Button.new()
+    interact_button.text = "FALAR"
+    interact_button.position = Vector2(-340.0, -198.0)
+    interact_button.anchor_left = 1.0
+    interact_button.anchor_right = 1.0
+    interact_button.anchor_top = 1.0
+    interact_button.anchor_bottom = 1.0
+    interact_button.custom_minimum_size = Vector2(150.0, 62.0)
+    interact_button.add_theme_font_size_override("font_size", 19)
+    interact_button.visible = false
+    interact_button.pressed.connect(_on_interact_pressed)
+    layer.add_child(interact_button)
+
+    dialogue_panel = PanelContainer.new()
+    dialogue_panel.anchor_left = 0.5
+    dialogue_panel.anchor_right = 0.5
+    dialogue_panel.anchor_top = 0.5
+    dialogue_panel.anchor_bottom = 0.5
+    dialogue_panel.offset_left = -230.0
+    dialogue_panel.offset_right = 230.0
+    dialogue_panel.offset_top = -100.0
+    dialogue_panel.offset_bottom = 100.0
+    dialogue_panel.visible = false
+    layer.add_child(dialogue_panel)
+    var dialogue_box := VBoxContainer.new()
+    dialogue_panel.add_child(dialogue_box)
+    var dialogue_title := Label.new()
+    dialogue_title.text = "Eldoria • Conversa"
+    dialogue_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    dialogue_title.add_theme_font_size_override("font_size", 22)
+    dialogue_box.add_child(dialogue_title)
+    dialogue_label = Label.new()
+    dialogue_label.text = "Bem-vindo a Eldoria."
+    dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    dialogue_label.custom_minimum_size = Vector2(420.0, 70.0)
+    dialogue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    dialogue_box.add_child(dialogue_label)
+    var close_dialogue := Button.new()
+    close_dialogue.text = "FECHAR"
+    close_dialogue.pressed.connect(func(): dialogue_panel.visible = false)
+    dialogue_box.add_child(close_dialogue)
+
+func _update_interaction_prompt() -> void:
+    nearby_npc = null
+    var nearest := 4.2
+    for candidate in get_tree().get_nodes_in_group("village_npcs"):
+        if not is_instance_valid(candidate):
+            continue
+        var distance := hero.global_position.distance_to(candidate.global_position)
+        if distance < nearest:
+            nearest = distance
+            nearby_npc = candidate
+    if is_instance_valid(interact_button):
+        interact_button.visible = is_instance_valid(nearby_npc) and not dialogue_panel.visible
+
+func _on_interact_pressed() -> void:
+    if not is_instance_valid(nearby_npc):
+        return
+    var npc_name := str(nearby_npc.name).replace("_", " ")
+    var lines := [
+        "As trilhas ao norte estão cheias de criaturas. Mantenha sua espada pronta.",
+        "Ouvi dizer que ruínas antigas escondem tesouros. Explore com cuidado.",
+        "A floresta está mudando... Goblins e esqueletos estão cada vez mais ousados.",
+        "Se precisar de abrigo, procure uma construção perto das colinas."
+    ]
+    var index := absi(hash(npc_name)) % lines.size()
+    dialogue_label.text = npc_name + ": " + lines[index]
+    dialogue_panel.visible = true
+    interact_button.visible = false
 
 func _on_attack_pressed() -> void:
     if is_instance_valid(hero):
