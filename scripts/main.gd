@@ -13,8 +13,8 @@ var xp_label: Label
 var message_label: Label
 var move_joystick: EldoriaVirtualJoystick
 var camera_yaw: float = 0.785
-var camera_pitch: float = 0.82
-var camera_distance: float = 18.0
+var camera_pitch: float = 0.95
+var camera_distance: float = 13.5
 const CHUNK_SIZE: float = 32.0
 const LOAD_RADIUS: int = 2
 const UNLOAD_RADIUS: int = 3
@@ -86,7 +86,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     var ground := StaticBody3D.new()
     var terrain_tool := SurfaceTool.new()
     terrain_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-    const GRID := 16
+    const GRID := 24
     const STEP := CHUNK_SIZE / float(GRID)
     for z in range(GRID):
         for x in range(GRID):
@@ -103,20 +103,48 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
             # Ordem anti-horária vista de cima: normais e colisão apontam para +Y.
-            terrain_tool.set_uv(Vector2(0.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p00)
-            terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz0 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p00)
+            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
+            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
             terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(1.0, 0.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p10)
             terrain_tool.set_uv(Vector2(0.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(1.0, 1.0)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p11)
+            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz1 * 0.16)); terrain_tool.add_normal(Vector3.UP); terrain_tool.add_vertex(p11)
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
     ground_mesh.mesh = terrain_mesh
-    var terrain_mat := StandardMaterial3D.new()
-    terrain_mat.albedo_color = Color(0.30, 0.39, 0.20)
-    terrain_mat.roughness = 1.0
-    terrain_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-    ground_mesh.material_override = terrain_mat
+    var terrain_shader := Shader.new()
+    terrain_shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+    vec2 p = UV;
+    float broad = noise(p * 1.1);
+    float medium = noise(p * 5.5);
+    float fine = noise(p * 24.0);
+    float patches = smoothstep(0.30, 0.78, broad * 0.62 + medium * 0.38);
+    vec3 soil = vec3(0.20, 0.16, 0.095);
+    vec3 dark_grass = vec3(0.12, 0.25, 0.085);
+    vec3 bright_grass = vec3(0.30, 0.43, 0.16);
+    vec3 base = mix(soil, dark_grass, 0.68 + patches * 0.22);
+    base = mix(base, bright_grass, patches * 0.34);
+    base += (fine - 0.5) * 0.10;
+    ALBEDO = base;
+    ROUGHNESS = 1.0;
+}
+"""
+    var terrain_material := ShaderMaterial.new()
+    terrain_material.shader = terrain_shader
+    ground_mesh.material_override = terrain_material
     ground.add_child(ground_mesh)
     var terrain_collision := CollisionShape3D.new()
     terrain_collision.shape = terrain_mesh.create_trimesh_shape()
@@ -142,7 +170,7 @@ func _generate_chunk(coord: Vector2i) -> void:
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
-    for i in range(24):
+    for i in range(38):
         var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
         local.y = _terrain_height(chunk.position.x + local.x, chunk.position.z + local.z)
         if local.length() < 4.0 and coord == Vector2i.ZERO:
@@ -166,16 +194,16 @@ func _generate_chunk(coord: Vector2i) -> void:
         building_pos.y = _terrain_height(chunk.position.x + building_pos.x, chunk.position.z + building_pos.z)
         if building_pos.length() > 8.0 or coord != Vector2i.ZERO:
             _create_ruin(building_pos, chunk, rng)
-    for i in range(32):
+    for i in range(58):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
         _create_grass_patch(grass_pos, chunk)
 
 
 func _terrain_height(x: float, z: float) -> float:
-    var broad := sin(x * 0.105) * cos(z * 0.092) * 0.82
-    var rolling := sin((x + z) * 0.19) * cos((x - z) * 0.16) * 0.22
-    var detail := sin(x * 0.43 + z * 0.27) * 0.055
+    var broad := sin(x * 0.075) * cos(z * 0.068) * 1.45
+    var rolling := sin((x + z) * 0.15) * cos((x - z) * 0.13) * 0.42
+    var detail := sin(x * 0.43 + z * 0.27) * 0.12
     return broad + rolling + detail
 
 func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D) -> void:
@@ -344,6 +372,7 @@ func _create_forest() -> void:
 func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     var tree := Node3D.new()
     tree.position = pos
+    tree.scale = Vector3(1.35, 1.5, 1.35)
     var trunk := MeshInstance3D.new()
     var trunk_mesh := CylinderMesh.new()
     trunk_mesh.top_radius = 0.18
@@ -404,7 +433,7 @@ func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
     for j in range(5):
         var blade := MeshInstance3D.new()
         var blade_mesh := BoxMesh.new()
-        blade_mesh.size = Vector3(0.035, 0.28 + float(j % 3) * 0.06, 0.045)
+        blade_mesh.size = Vector3(0.055, 0.48 + float(j % 3) * 0.10, 0.065)
         blade.mesh = blade_mesh
         blade.position = Vector3(cos(float(j) * 1.25) * 0.12, blade_mesh.size.y * 0.5, sin(float(j) * 1.25) * 0.12)
         blade.rotation.z = sin(float(j) * 2.0) * 0.24
