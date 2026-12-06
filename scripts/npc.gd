@@ -20,7 +20,7 @@ func _process(delta: float) -> void:
         direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > 0.35 else Vector3.ZERO
     position += direction * speed * delta
     if direction.length() > 0.1:
-        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 3.0)
+        rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 3.0)
         _play_animation("Walking_A")
     else:
         _play_animation("Idle")
