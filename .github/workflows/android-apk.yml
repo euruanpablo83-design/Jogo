@@ -104,6 +104,16 @@ jobs:
           test $(find assets/npcs -name '*.glb' -size +1k | wc -l) -eq 4
           test $(find assets/monsters -name '*.glb' -size +1k | wc -l) -eq 7
 
+      - name: Download CC0 Quaternius forest tree models
+        shell: bash
+        run: |
+          mkdir -p assets/nature
+          BASE="https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/nature_pack"
+          for model in CommonTree_1 CommonTree_3 BirchTree_2 PineTree_1; do
+            curl -fL --retry 3 "$BASE/$model.glb" -o "assets/nature/$model.glb"
+            test -s "assets/nature/$model.glb"
+          done
+
       - name: Download CC0 PBR world textures from ambientCG
         shell: bash
         run: |
