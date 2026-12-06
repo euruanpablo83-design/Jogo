@@ -305,10 +305,14 @@ func _spawn_village_npcs() -> void:
             continue
         var npc_bounds := _scene_mesh_bounds(model, model)
         if npc_bounds.size.y > 0.01:
-            model.scale = Vector3.ONE * (1.68 / npc_bounds.size.y)
-            model.position.y = -npc_bounds.position.y * model.scale.y
+            var height_scale := 1.62 / npc_bounds.size.y
+            var horizontal_size := maxf(npc_bounds.size.x, npc_bounds.size.z)
+            var width_scale := 1.05 / horizontal_size if horizontal_size > 0.01 else height_scale
+            var model_scale := minf(height_scale, width_scale)
+            model.scale = Vector3.ONE * model_scale
+            model.position.y = -npc_bounds.position.y * model_scale + 0.025
         else:
-            model.scale = Vector3.ONE * 0.85
+            model.scale = Vector3.ONE * 0.7
         npc.add_child(model)
         npc.position = _random_spawn_position(6.0, 13.0)
         add_child(npc)
@@ -434,16 +438,21 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
         if packed_tree != null:
             var imported_tree := packed_tree.instantiate() as Node3D
             if imported_tree != null:
-                imported_tree.rotation.y = randf_range(0.0, TAU)
-                tree_parent.add_child(imported_tree)
                 var tree_bounds := _scene_mesh_bounds(imported_tree, imported_tree)
-                var target_tree_height := randf_range(3.4, 4.2)
+                var target_tree_height := randf_range(3.0, 3.7)
+                var tree_anchor := Node3D.new()
+                tree_anchor.name = "Tree_Grounded"
+                tree_anchor.position = pos
+                tree_parent.add_child(tree_anchor)
+                imported_tree.rotation.y = randf_range(0.0, TAU)
+                tree_anchor.add_child(imported_tree)
                 if tree_bounds.size.y > 0.01:
-                    imported_tree.scale = Vector3.ONE * (target_tree_height / tree_bounds.size.y)
-                    imported_tree.position = pos + Vector3(0.0, -tree_bounds.position.y * imported_tree.scale.y, 0.0)
+                    var scale_factor := target_tree_height / tree_bounds.size.y
+                    imported_tree.scale = Vector3.ONE * scale_factor
+                    imported_tree.position.y = -tree_bounds.position.y * scale_factor + 0.025
                 else:
-                    imported_tree.position = pos
-                    imported_tree.scale = Vector3.ONE * 0.45
+                    imported_tree.scale = Vector3.ONE * 0.4
+                    imported_tree.position.y = 0.025
                 return
     var tree := Node3D.new()
     tree.position = pos
