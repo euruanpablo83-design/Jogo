@@ -26,6 +26,8 @@ var right_arm: Node3D
 var left_leg: Node3D
 var right_leg: Node3D
 var locomotion_blend: float = 0.0
+var hero_model: Node3D
+var hero_animation_player: AnimationPlayer
 
 func _ready() -> void:
     floor_snap_length = 0.85
@@ -60,6 +62,11 @@ func _physics_process(delta: float) -> void:
     var target_blend := clampf(horizontal_speed / move_speed, 0.0, 1.0)
     locomotion_blend = move_toward(locomotion_blend, target_blend, delta * 5.5)
     _animate_locomotion(delta, horizontal_speed)
+    if is_instance_valid(hero_animation_player) and not attacking:
+        if not is_on_floor():
+            _play_hero_animation("jump")
+        else:
+            _play_hero_animation("walk" if moving else "idle")
 
     if not is_on_floor():
         velocity.y -= 24.0 * delta
@@ -92,7 +99,9 @@ func attack() -> void:
         return
     attack_cooldown = 0.62
     attacking = true
-    if is_instance_valid(sword_pivot):
+    if is_instance_valid(hero_animation_player) and _play_hero_animation("attack", false):
+        pass
+    elif is_instance_valid(sword_pivot):
         var windup := create_tween()
         windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 1.05), 0.12)
         windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, -1.35), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -122,6 +131,8 @@ func take_damage(amount: int) -> void:
     health = maxi(0, health - amount)
     invulnerability = 0.8
     health_changed.emit(health, max_health)
+    if is_instance_valid(hero_animation_player):
+        _play_hero_animation("hit", false)
     var flash := create_tween()
     flash.tween_property(hit_flash, "albedo_color", Color(1.0, 0.18, 0.12), 0.07)
     flash.tween_property(hit_flash, "albedo_color", Color(0.22, 0.34, 0.48), 0.22)
@@ -165,11 +176,18 @@ func _build_character() -> void:
     if ResourceLoader.exists(imported_path):
         var imported_scene := load(imported_path) as PackedScene
         if imported_scene != null:
-            var imported_hero := imported_scene.instantiate() as Node3D
-            if imported_hero != null:
-                imported_hero.name = "KnightVisual"
-                imported_hero.scale = Vector3.ONE * 0.95
-                body_visual.add_child(imported_hero)
+            hero_model = imported_scene.instantiate() as Node3D
+            if hero_model != null:
+                hero_model.name = "KnightVisual"
+                body_visual.add_child(hero_model)
+                hero_animation_player = _find_hero_animation_player(hero_model)
+                if is_instance_valid(hero_animation_player):
+                    hero_animation_player.animation_finished.connect(_on_hero_animation_finished)
+                    _play_hero_animation("idle")
+                var hero_bounds := _hero_model_bounds(hero_model, hero_model)
+                if hero_bounds.size.y > 0.01:
+                    hero_model.scale = Vector3.ONE * (1.78 / hero_bounds.size.y)
+                    hero_model.position.y = -hero_bounds.position.y * hero_model.scale.y
                 var imported_armor := StandardMaterial3D.new()
                 imported_armor.albedo_color = Color(0.22, 0.36, 0.52)
                 hit_flash = imported_armor
@@ -268,3 +286,62 @@ func _build_character() -> void:
     collision.shape = capsule
     collision.position.y = 0.9
     add_child(collision)
+
+func _find_hero_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found := _find_hero_animation_player(child)
+        if found != null:
+            return found
+    return null
+
+func _hero_model_bounds(node: Node, root: Node3D) -> AABB:
+    var combined := AABB()
+    var has_bounds := false
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh_node := node as MeshInstance3D
+        combined = mesh_node.mesh.get_aabb() * (root.global_transform.affine_inverse() * mesh_node.global_transform)
+        has_bounds = true
+    for child in node.get_children():
+        if child is Node3D:
+            var child_bounds := _hero_model_bounds(child, root)
+            if child_bounds.size.length_squared() > 0.0001:
+                combined = combined.merge(child_bounds) if has_bounds else child_bounds
+                has_bounds = true
+    return combined if has_bounds else AABB()
+
+func _play_hero_animation(action: String, looped: bool = true) -> bool:
+    if not is_instance_valid(hero_animation_player):
+        return false
+    var hints := []
+    match action:
+        "idle": hints = ["idle"]
+        "walk": hints = ["walking_a", "walking_b", "walking_c", "walk"]
+        "run": hints = ["running_a", "running_b", "run"]
+        "attack": hints = ["1h_melee_attack_chop", "1h_melee_attack_slice", "1h_melee_attack_stab", "melee_attack", "sword_attack", "attack"]
+        "hit": hints = ["hit_a", "hit_b", "hit", "hurt"]
+        "death": hints = ["death_a", "death", "die"]
+        "jump": hints = ["jump_full_short", "jump_start", "jump_idle", "jump"]
+        "swim": hints = ["swim"]
+    var chosen := ""
+    for hint in hints:
+        for clip in hero_animation_player.get_animation_list():
+            var lower := String(clip).to_lower()
+            if lower.contains(hint) and not (action == "attack" and (lower.contains("idle") or lower.contains("hit"))):
+                chosen = String(clip)
+                break
+        if chosen != "":
+            break
+    if chosen == "":
+        return false
+    var anim := hero_animation_player.get_animation(chosen)
+    if anim != null:
+        anim.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
+    if hero_animation_player.current_animation != chosen or not hero_animation_player.is_playing():
+        hero_animation_player.play(chosen, 0.12)
+    return true
+
+func _on_hero_animation_finished(_animation_name: StringName) -> void:
+    if attacking:
+        attacking = false
