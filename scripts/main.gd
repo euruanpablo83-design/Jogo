@@ -437,7 +437,7 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
                 imported_tree.rotation.y = randf_range(0.0, TAU)
                 tree_parent.add_child(imported_tree)
                 var tree_bounds := _scene_mesh_bounds(imported_tree, imported_tree)
-                var target_tree_height := randf_range(4.2, 5.2)
+                var target_tree_height := randf_range(3.4, 4.2)
                 if tree_bounds.size.y > 0.01:
                     imported_tree.scale = Vector3.ONE * (target_tree_height / tree_bounds.size.y)
                     imported_tree.position = pos + Vector3(0.0, -tree_bounds.position.y * imported_tree.scale.y, 0.0)
@@ -503,7 +503,7 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
 func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
     var patch := Node3D.new()
     patch.position = pos
-    patch.scale = Vector3.ONE * 0.78
+    patch.scale = Vector3.ONE * 0.62
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.16, 0.29, 0.10)
     mat.roughness = 1.0
@@ -521,7 +521,7 @@ func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
 func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
     var bush := Node3D.new()
     bush.position = pos
-    bush.scale = Vector3.ONE * 0.62
+    bush.scale = Vector3.ONE * 0.52
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.08, 0.23, 0.10)
     mat.roughness = 0.94
