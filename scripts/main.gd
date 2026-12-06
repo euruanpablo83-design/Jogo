@@ -16,8 +16,8 @@ var camera_yaw: float = 0.785
 var camera_pitch: float = 0.95
 var camera_distance: float = 13.5
 const CHUNK_SIZE: float = 32.0
-const LOAD_RADIUS: int = 2
-const UNLOAD_RADIUS: int = 3
+const LOAD_RADIUS: int = 1
+const UNLOAD_RADIUS: int = 2
 var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
@@ -86,7 +86,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     var ground := StaticBody3D.new()
     var terrain_tool := SurfaceTool.new()
     terrain_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-    const GRID := 24
+    const GRID := 16
     const STEP := CHUNK_SIZE / float(GRID)
     for z in range(GRID):
         for x in range(GRID):
@@ -103,48 +103,20 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
             # Dois triangulos com UVs de mundo consistentes. A normal e calculada da geometria inclinada.
-            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p00)
-            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
-            terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
-            terrain_tool.set_uv(Vector2(wx1 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p11)
+            terrain_tool.set_color(_terrain_color(wx0, wz0)); terrain_tool.set_uv(Vector2(wx0 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p00)
+            terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_color(_terrain_color(wx1, wz1)); terrain_tool.set_uv(Vector2(wx1 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p11)
     terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
     ground_mesh.mesh = terrain_mesh
-    var terrain_shader := Shader.new()
-    terrain_shader.code = """
-shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-void fragment() {
-    vec2 p = UV;
-    float broad = noise(p * 1.1);
-    float medium = noise(p * 5.5);
-    float fine = noise(p * 24.0);
-    float patches = smoothstep(0.30, 0.78, broad * 0.62 + medium * 0.38);
-    vec3 soil = vec3(0.20, 0.16, 0.095);
-    vec3 dark_grass = vec3(0.12, 0.25, 0.085);
-    vec3 bright_grass = vec3(0.30, 0.43, 0.16);
-    vec3 base = mix(soil, dark_grass, 0.68 + patches * 0.22);
-    base = mix(base, bright_grass, patches * 0.34);
-    base += (fine - 0.5) * 0.10;
-    ALBEDO = base;
-    ROUGHNESS = 1.0;
-}
-"""
-    var terrain_material := ShaderMaterial.new()
-    terrain_material.shader = terrain_shader
+    var terrain_material := StandardMaterial3D.new()
+    terrain_material.vertex_color_use_as_albedo = true
+    terrain_material.roughness = 1.0
+    terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     ground_mesh.material_override = terrain_material
     ground_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     ground.add_child(ground_mesh)
@@ -172,7 +144,7 @@ void fragment() {
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
-    for i in range(38):
+    for i in range(22):
         var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
         local.y = _terrain_height(chunk.position.x + local.x, chunk.position.z + local.z)
         if local.length() < 4.0 and coord == Vector2i.ZERO:
@@ -196,11 +168,17 @@ void fragment() {
         building_pos.y = _terrain_height(chunk.position.x + building_pos.x, chunk.position.z + building_pos.z)
         if building_pos.length() > 8.0 or coord != Vector2i.ZERO:
             _create_ruin(building_pos, chunk, rng)
-    for i in range(58):
+    for i in range(30):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
         _create_grass_patch(grass_pos, chunk)
 
+
+func _terrain_color(x: float, z: float) -> Color:
+    var broad := sin(x * 0.19) * cos(z * 0.17)
+    var detail := sin(x * 0.83 + z * 0.61) * cos(z * 0.72)
+    var t := clampf(0.48 + broad * 0.22 + detail * 0.12, 0.0, 1.0)
+    return Color(0.10 + t * 0.18, 0.18 + t * 0.25, 0.065 + t * 0.10, 1.0)
 
 func _terrain_height(x: float, z: float) -> float:
     var broad := sin(x * 0.075) * cos(z * 0.068) * 1.45
