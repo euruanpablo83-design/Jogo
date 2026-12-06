@@ -20,6 +20,8 @@ var animation_player: AnimationPlayer
 var using_imported_model: bool = false
 
 func _ready() -> void:
+    floor_snap_length = 0.85
+    floor_max_angle = deg_to_rad(55.0)
     health = max_health
     add_to_group("enemies")
     player = get_tree().get_first_node_in_group("player")
