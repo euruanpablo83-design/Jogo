@@ -117,6 +117,8 @@ func _generate_chunk(coord: Vector2i) -> void:
     ground_mesh.mesh = terrain_mesh
     var terrain_material := StandardMaterial3D.new()
     terrain_material.vertex_color_use_as_albedo = true
+    terrain_material.albedo_texture = load("res://assets/textures/Grass001.jpg")
+    terrain_material.uv1_scale = Vector3(0.72, 0.72, 1.0)
     terrain_material.roughness = 1.0
     terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     ground_mesh.material_override = terrain_material
@@ -143,6 +145,8 @@ func _generate_chunk(coord: Vector2i) -> void:
     safety_floor.position.y = -1.51
     ground.add_child(safety_floor)
     chunk.add_child(ground)
+    if coord.y == 0:
+        _create_dirt_path(chunk)
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
@@ -176,11 +180,47 @@ func _generate_chunk(coord: Vector2i) -> void:
         _create_grass_patch(grass_pos, chunk)
 
 
+
+func _create_dirt_path(parent: Node3D) -> void:
+    var tool := SurfaceTool.new()
+    tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+    const SEGMENTS := 32
+    const HALF_WIDTH := 1.15
+    for i in range(SEGMENTS):
+        var x0 := -CHUNK_SIZE * 0.5 + float(i) * CHUNK_SIZE / float(SEGMENTS)
+        var x1 := -CHUNK_SIZE * 0.5 + float(i + 1) * CHUNK_SIZE / float(SEGMENTS)
+        var wx0 := parent.position.x + x0
+        var wx1 := parent.position.x + x1
+        var zc0 := sin(wx0 * 0.075) * 1.25
+        var zc1 := sin(wx1 * 0.075) * 1.25
+        var a := Vector3(x0, _terrain_height(wx0, parent.position.z + zc0 - HALF_WIDTH) + 0.035, zc0 - HALF_WIDTH)
+        var b := Vector3(x0, _terrain_height(wx0, parent.position.z + zc0 + HALF_WIDTH) + 0.035, zc0 + HALF_WIDTH)
+        var d := Vector3(x1, _terrain_height(wx1, parent.position.z + zc1 - HALF_WIDTH) + 0.035, zc1 - HALF_WIDTH)
+        var e := Vector3(x1, _terrain_height(wx1, parent.position.z + zc1 + HALF_WIDTH) + 0.035, zc1 + HALF_WIDTH)
+        tool.set_uv(Vector2(float(i) * 0.22, 0.0)); tool.add_vertex(a)
+        tool.set_uv(Vector2(float(i) * 0.22, 1.0)); tool.add_vertex(b)
+        tool.set_uv(Vector2(float(i + 1) * 0.22, 0.0)); tool.add_vertex(d)
+        tool.set_uv(Vector2(float(i + 1) * 0.22, 0.0)); tool.add_vertex(d)
+        tool.set_uv(Vector2(float(i) * 0.22, 1.0)); tool.add_vertex(b)
+        tool.set_uv(Vector2(float(i + 1) * 0.22, 1.0)); tool.add_vertex(e)
+    tool.generate_normals()
+    var path_mesh := MeshInstance3D.new()
+    path_mesh.mesh = tool.commit()
+    var path_material := StandardMaterial3D.new()
+    path_material.albedo_texture = load("res://assets/textures/Ground037.jpg")
+    path_material.uv1_scale = Vector3(1.0, 1.0, 1.0)
+    path_material.roughness = 1.0
+    path_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    path_mesh.material_override = path_material
+    path_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(path_mesh)
+
+
 func _terrain_color(x: float, z: float) -> Color:
     var broad := sin(x * 0.19) * cos(z * 0.17)
     var detail := sin(x * 0.83 + z * 0.61) * cos(z * 0.72)
     var t := clampf(0.48 + broad * 0.22 + detail * 0.12, 0.0, 1.0)
-    return Color(0.10 + t * 0.18, 0.18 + t * 0.25, 0.065 + t * 0.10, 1.0)
+    return Color(0.52 + t * 0.22, 0.62 + t * 0.20, 0.43 + t * 0.20, 1.0)
 
 func _terrain_height(x: float, z: float) -> float:
     var broad := sin(x * 0.075) * cos(z * 0.068) * 1.45
@@ -413,7 +453,8 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     rock.scale = Vector3(1.2, 0.7, 0.9)
     rock.rotation = Vector3(pos.x * 0.13, pos.z * 0.17, pos.x * 0.09)
     var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.25, 0.28, 0.27)
+    material.albedo_color = Color(0.82, 0.84, 0.82)
+    material.albedo_texture = load("res://assets/textures/Rock030.jpg")
     material.roughness = 0.98
     rock.material_override = material
     (parent if parent != null else self).add_child(rock)
