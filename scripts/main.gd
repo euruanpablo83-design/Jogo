@@ -303,7 +303,12 @@ func _spawn_village_npcs() -> void:
         var model := packed.instantiate() as Node3D
         if model == null:
             continue
-        model.scale = Vector3.ONE * 0.85
+        var npc_bounds := _scene_mesh_bounds(model, model)
+        if npc_bounds.size.y > 0.01:
+            model.scale = Vector3.ONE * (1.68 / npc_bounds.size.y)
+            model.position.y = -npc_bounds.position.y * model.scale.y
+        else:
+            model.scale = Vector3.ONE * 0.85
         npc.add_child(model)
         npc.position = _random_spawn_position(6.0, 13.0)
         add_child(npc)
