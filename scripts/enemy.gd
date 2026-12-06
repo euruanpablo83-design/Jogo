@@ -87,6 +87,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
         var push := (global_position - attacker_position).normalized()
         global_position += push * 0.28
     if using_imported_model and is_instance_valid(model_instance):
+        _play_model_animation("hit", false)
         var flash := create_tween()
         flash.tween_property(model_instance, "modulate", Color(1.0, 0.35, 0.28), 0.06)
         flash.tween_property(model_instance, "modulate", Color.WHITE, 0.2)
