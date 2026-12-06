@@ -429,11 +429,16 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
         if packed_tree != null:
             var imported_tree := packed_tree.instantiate() as Node3D
             if imported_tree != null:
-                imported_tree.position = pos
-                var tree_scale := randf_range(0.82, 1.18)
-                imported_tree.scale = Vector3.ONE * tree_scale
                 imported_tree.rotation.y = randf_range(0.0, TAU)
                 tree_parent.add_child(imported_tree)
+                var tree_bounds := _scene_mesh_bounds(imported_tree, imported_tree)
+                var target_tree_height := randf_range(4.2, 5.2)
+                if tree_bounds.size.y > 0.01:
+                    imported_tree.scale = Vector3.ONE * (target_tree_height / tree_bounds.size.y)
+                    imported_tree.position = pos + Vector3(0.0, -tree_bounds.position.y * imported_tree.scale.y, 0.0)
+                else:
+                    imported_tree.position = pos
+                    imported_tree.scale = Vector3.ONE * 0.45
                 return
     var tree := Node3D.new()
     tree.position = pos
@@ -493,6 +498,7 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
 func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
     var patch := Node3D.new()
     patch.position = pos
+    patch.scale = Vector3.ONE * 0.78
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.16, 0.29, 0.10)
     mat.roughness = 1.0
@@ -510,6 +516,7 @@ func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
 func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
     var bush := Node3D.new()
     bush.position = pos
+    bush.scale = Vector3.ONE * 0.62
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.08, 0.23, 0.10)
     mat.roughness = 0.94
@@ -743,3 +750,18 @@ func _on_experience_changed(current: int, needed: int, current_level: int) -> vo
 func _refresh_hud() -> void:
     _on_health_changed(hero.health, hero.max_health)
     _on_experience_changed(hero.experience, hero.level * 100, hero.level)
+
+func _scene_mesh_bounds(node: Node, root: Node3D) -> AABB:
+    var combined := AABB()
+    var has_bounds := false
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh_node := node as MeshInstance3D
+        combined = mesh_node.mesh.get_aabb() * (root.global_transform.affine_inverse() * mesh_node.global_transform)
+        has_bounds = true
+    for child in node.get_children():
+        if child is Node3D:
+            var child_bounds := _scene_mesh_bounds(child, root)
+            if child_bounds.size.length_squared() > 0.0001:
+                combined = combined.merge(child_bounds) if has_bounds else child_bounds
+                has_bounds = true
+    return combined if has_bounds else AABB()
