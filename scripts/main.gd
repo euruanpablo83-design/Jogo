@@ -27,8 +27,8 @@ var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
 var spawn_rng := RandomNumberGenerator.new()
-const MAX_HOSTILES: int = 8
-const MAX_WILDLIFE: int = 5
+const MAX_HOSTILES: int = 5
+const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
@@ -422,6 +422,10 @@ func _create_forest() -> void:
 
 func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     var tree_parent := parent if parent != null else self
+    # Reamostra a altura em coordenadas globais para alinhar a base ao terreno real do chunk.
+    var ground_world := tree_parent.to_global(pos)
+    ground_world.y = _terrain_height(ground_world.x, ground_world.z)
+    var grounded_pos := tree_parent.to_local(ground_world)
     var tree_models := [
         "res://assets/nature/CommonTree_1.glb",
         "res://assets/nature/CommonTree_3.glb",
@@ -437,17 +441,19 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
                 imported_tree.rotation.y = randf_range(0.0, TAU)
                 tree_parent.add_child(imported_tree)
                 var tree_bounds := _scene_mesh_bounds(imported_tree, imported_tree)
-                var target_tree_height := randf_range(3.4, 4.2)
-                if tree_bounds.size.y > 0.01:
-                    imported_tree.scale = Vector3.ONE * (target_tree_height / tree_bounds.size.y)
-                    imported_tree.position = pos + Vector3(0.0, -tree_bounds.position.y * imported_tree.scale.y, 0.0)
-                else:
-                    imported_tree.position = pos
-                    imported_tree.scale = Vector3.ONE * 0.45
-                return
+                var horizontal_size := maxf(tree_bounds.size.x, tree_bounds.size.z)
+                if tree_bounds.size.y >= 0.25 and tree_bounds.size.y <= 20.0 and horizontal_size >= 0.12 and horizontal_size <= 20.0:
+                    var target_tree_height := randf_range(3.4, 3.9)
+                    var height_scale := target_tree_height / tree_bounds.size.y
+                    var width_scale := 2.8 / horizontal_size
+                    var safe_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
+                    imported_tree.scale = Vector3.ONE * safe_scale
+                    imported_tree.position = grounded_pos + Vector3(0.0, -tree_bounds.position.y * safe_scale + 0.025, 0.0)
+                    return
+                imported_tree.queue_free()
     var tree := Node3D.new()
-    tree.position = pos
-    tree.scale = Vector3(1.35, 1.5, 1.35)
+    tree.position = grounded_pos
+    tree.scale = Vector3(1.15, 1.25, 1.15)
     var trunk := MeshInstance3D.new()
     var trunk_mesh := CylinderMesh.new()
     trunk_mesh.top_radius = 0.18
@@ -564,7 +570,7 @@ func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3
     var angle := spawn_rng.randf_range(0.0, TAU)
     var distance := spawn_rng.randf_range(min_distance, max_distance)
     var point := hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-    point.y = _terrain_height(point.x, point.z) + 0.65
+    point.y = _terrain_height(point.x, point.z)
     return point
 
 func _spawn_hostile() -> void:
