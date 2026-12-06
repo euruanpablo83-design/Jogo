@@ -124,26 +124,33 @@ func _generate_chunk(coord: Vector2i) -> void:
     ground_mesh.material_override = terrain_material
     ground_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     ground.add_child(ground_mesh)
+    # Colisão de altura nativa: mais estável para CharacterBody3D em Android
+    # do que uma malha trimesh criada a partir de triângulos soltos.
     var terrain_collision := CollisionShape3D.new()
-    terrain_collision.shape = terrain_mesh.create_trimesh_shape()
+    var height_shape := HeightMapShape3D.new()
+    height_shape.map_width = GRID + 1
+    height_shape.map_depth = GRID + 1
+    var height_data := PackedFloat32Array()
+    for hz in range(GRID + 1):
+        for hx in range(GRID + 1):
+            var sample_x := chunk.position.x - CHUNK_SIZE * 0.5 + float(hx) * STEP
+            var sample_z := chunk.position.z - CHUNK_SIZE * 0.5 + float(hz) * STEP
+            height_data.append(_terrain_height(sample_x, sample_z))
+    height_shape.map_data = height_data
+    terrain_collision.shape = height_shape
+    terrain_collision.scale = Vector3(STEP, 1.0, STEP)
     ground.add_child(terrain_collision)
-    # Piso visual e físico de emergência abaixo de toda a variação do relevo.
+    # Piso apenas visual, sem colisão duplicada atravessando as encostas.
     var safety_visual := MeshInstance3D.new()
     var safety_mesh := PlaneMesh.new()
     safety_mesh.size = Vector2(CHUNK_SIZE, CHUNK_SIZE)
     safety_visual.mesh = safety_mesh
-    safety_visual.position.y = -1.36
+    safety_visual.position.y = -2.35
     var safety_material := StandardMaterial3D.new()
     safety_material.albedo_color = Color(0.12, 0.20, 0.09)
     safety_material.roughness = 1.0
     safety_visual.material_override = safety_material
     ground.add_child(safety_visual)
-    var safety_floor := CollisionShape3D.new()
-    var safety_shape := BoxShape3D.new()
-    safety_shape.size = Vector3(CHUNK_SIZE, 0.3, CHUNK_SIZE)
-    safety_floor.shape = safety_shape
-    safety_floor.position.y = -1.51
-    ground.add_child(safety_floor)
     chunk.add_child(ground)
     if coord.y == 0:
         _create_dirt_path(chunk)
@@ -496,7 +503,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
 func _create_player() -> void:
     hero = PlayerScript.new()
     hero.name = "Player"
-    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0) + 0.25, 0.0)
+    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0) + 0.65, 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
     add_child(hero)
@@ -521,7 +528,7 @@ func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3
     var angle := spawn_rng.randf_range(0.0, TAU)
     var distance := spawn_rng.randf_range(min_distance, max_distance)
     var point := hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-    point.y = _terrain_height(point.x, point.z) + 0.3
+    point.y = _terrain_height(point.x, point.z) + 0.65
     return point
 
 func _spawn_hostile() -> void:
