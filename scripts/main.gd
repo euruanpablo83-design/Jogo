@@ -240,6 +240,33 @@ func _terrain_height(x: float, z: float) -> float:
     var detail := sin(x * 0.43 + z * 0.27) * 0.12
     return broad + rolling + detail
 
+# Retorna a altura interpolada na mesma face triangular usada pela malha visível.
+# Evita que objetos apoiados no valor matemático fiquem acima do terreno renderizado.
+func _terrain_surface_height(x: float, z: float) -> float:
+    const GRID := 16
+    const STEP := CHUNK_SIZE / float(GRID)
+    var chunk_x := floori(x / CHUNK_SIZE)
+    var chunk_z := floori(z / CHUNK_SIZE)
+    var origin_x := float(chunk_x) * CHUNK_SIZE - CHUNK_SIZE * 0.5
+    var origin_z := float(chunk_z) * CHUNK_SIZE - CHUNK_SIZE * 0.5
+    var gx := clampf((x - origin_x) / STEP, 0.0, float(GRID) - 0.0001)
+    var gz := clampf((z - origin_z) / STEP, 0.0, float(GRID) - 0.0001)
+    var cell_x := floori(gx)
+    var cell_z := floori(gz)
+    var tx := gx - float(cell_x)
+    var tz := gz - float(cell_z)
+    var x0 := origin_x + float(cell_x) * STEP
+    var x1 := x0 + STEP
+    var z0 := origin_z + float(cell_z) * STEP
+    var z1 := z0 + STEP
+    var h00 := _terrain_height(x0, z0)
+    var h10 := _terrain_height(x1, z0)
+    var h01 := _terrain_height(x0, z1)
+    var h11 := _terrain_height(x1, z1)
+    if tx + tz <= 1.0:
+        return h00 + tx * (h10 - h00) + tz * (h01 - h00)
+    return h11 + (1.0 - tx) * (h01 - h11) + (1.0 - tz) * (h10 - h11)
+
 func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D) -> void:
     var hill := MeshInstance3D.new()
     var mesh := SphereMesh.new()
@@ -424,7 +451,7 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     var tree_parent := parent if parent != null else self
     # Reamostra a altura em coordenadas globais para alinhar a base ao terreno real do chunk.
     var ground_world := tree_parent.to_global(pos)
-    ground_world.y = _terrain_height(ground_world.x, ground_world.z)
+    ground_world.y = _terrain_surface_height(ground_world.x, ground_world.z)
     var grounded_pos := tree_parent.to_local(ground_world)
     var tree_models := [
         "res://assets/nature/CommonTree_1.glb",
