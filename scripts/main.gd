@@ -27,8 +27,8 @@ var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
 var spawn_rng := RandomNumberGenerator.new()
-const MAX_HOSTILES: int = 8
-const MAX_WILDLIFE: int = 5
+const MAX_HOSTILES: int = 5
+const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
@@ -305,14 +305,15 @@ func _spawn_village_npcs() -> void:
             continue
         var npc_bounds := _scene_mesh_bounds(model, model)
         if npc_bounds.size.y > 0.01:
-            var height_scale := 1.62 / npc_bounds.size.y
             var horizontal_size := maxf(npc_bounds.size.x, npc_bounds.size.z)
-            var width_scale := 1.05 / horizontal_size if horizontal_size > 0.01 else height_scale
-            var model_scale := minf(height_scale, width_scale)
+        if npc_bounds.size.y >= 0.25 and npc_bounds.size.y <= 8.0 and horizontal_size >= 0.15 and horizontal_size <= 8.0:
+            var height_scale := 1.65 / npc_bounds.size.y
+            var width_scale := 1.0 / horizontal_size
+            var model_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
             model.scale = Vector3.ONE * model_scale
-            model.position.y = -npc_bounds.position.y * model_scale + 0.025
+            model.position.y = -npc_bounds.position.y * model_scale + 0.02
         else:
-            model.scale = Vector3.ONE * 0.7
+            model.scale = Vector3.ONE * 0.0001
         npc.add_child(model)
         npc.position = _random_spawn_position(6.0, 13.0)
         add_child(npc)
@@ -548,13 +549,13 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
 func _create_player() -> void:
     hero = PlayerScript.new()
     hero.name = "Player"
-    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0) + 0.65, 0.0)
+    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0), 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
     add_child(hero)
 
 func _spawn_enemies() -> void:
-    for i in range(4):
+    for i in range(2):
         _spawn_hostile()
     for i in range(2):
         _spawn_wildlife()
@@ -573,7 +574,7 @@ func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3
     var angle := spawn_rng.randf_range(0.0, TAU)
     var distance := spawn_rng.randf_range(min_distance, max_distance)
     var point := hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-    point.y = _terrain_height(point.x, point.z) + 0.65
+    point.y = _terrain_height(point.x, point.z)
     return point
 
 func _spawn_hostile() -> void:
@@ -609,7 +610,7 @@ func _spawn_hostile() -> void:
         enemy.experience_reward = 70
         enemy.model_path = "res://assets/monsters/Bat.glb"
         enemy.scale = Vector3(0.8, 0.8, 0.8)
-    enemy.position = _random_spawn_position(18.0, 28.0)
+    enemy.position = _random_spawn_position(12.0, 18.0)
     add_child(enemy)
 
 func _spawn_wildlife() -> void:
@@ -621,7 +622,7 @@ func _spawn_wildlife() -> void:
         "res://assets/creatures/WildBoar.glb"
     ]
     animal.model_path = animal_models[spawn_rng.randi_range(0, animal_models.size() - 1)]
-    animal.position = _random_spawn_position(10.0, 24.0)
+    animal.position = _random_spawn_position(7.0, 14.0)
     add_child(animal)
 func _create_camera() -> void:
     camera = Camera3D.new()
