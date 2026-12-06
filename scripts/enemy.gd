@@ -138,15 +138,30 @@ func _build_enemy() -> void:
                     target_height = 0.95
                 elif "Bat" in model_path:
                     target_height = 0.78
-                if bounds.size.y > 0.01:
-                    model_instance.scale = Vector3.ONE * (target_height / bounds.size.y)
-                else:
-                    model_instance.scale = Vector3.ONE * 0.3
-                model_instance.position.y = _model_floor_offset(model_instance)
-                animation_player = _find_animation_player(model_instance)
-                using_imported_model = animation_player != null
-                if using_imported_model:
-                    return
+                var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+                if bounds.size.y >= 0.25 and bounds.size.y <= 12.0 and horizontal_size >= 0.12 and horizontal_size <= 12.0:
+                    var width_limit := 1.0
+                    if "minion-a01" in model_path or "minion-b01" in model_path:
+                        width_limit = 0.88
+                        target_height = 1.12
+                    elif "Skeleton" in model_path:
+                        width_limit = 0.95
+                        target_height = 1.48
+                    elif "Slime" in model_path:
+                        width_limit = 0.95
+                        target_height = 0.78
+                    elif "Bat" in model_path:
+                        width_limit = 0.9
+                        target_height = 0.62
+                    var safe_scale := clampf(minf(target_height / bounds.size.y, width_limit / horizontal_size), 0.005, 3.0)
+                    model_instance.scale = Vector3.ONE * safe_scale
+                    model_instance.position.y = -bounds.position.y * safe_scale + 0.015
+                    animation_player = _find_animation_player(model_instance)
+                    using_imported_model = animation_player != null
+                    if using_imported_model:
+                        return
+                model_instance.queue_free()
+                model_instance = null
     var body := MeshInstance3D.new()
     var mesh := CapsuleMesh.new()
     mesh.radius = 0.39
