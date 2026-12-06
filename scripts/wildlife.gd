@@ -77,20 +77,25 @@ func _build_animal() -> void:
                 visual.add_child(model_instance)
                 var bounds := _model_bounds(model_instance, model_instance)
                 var target_height := 0.58
+                var width_limit := 0.72
                 if "Doe" in model_path:
                     target_height = 1.08
+                    width_limit = 1.15
                 elif "WildBoar" in model_path:
                     target_height = 0.78
-                if bounds.size.y > 0.01:
-                    model_instance.scale = Vector3.ONE * (target_height / bounds.size.y)
-                    model_floor_offset = -bounds.position.y * model_instance.scale.y
-                else:
-                    model_instance.scale = Vector3.ONE * 0.28
-                model_instance.position.y = model_floor_offset
-                animation_player = _find_animation_player(model_instance)
-                using_imported_model = animation_player != null
-                if using_imported_model:
-                    return
+                    width_limit = 0.95
+                var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+                if bounds.size.y >= 0.25 and bounds.size.y <= 12.0 and horizontal_size >= 0.12 and horizontal_size <= 12.0:
+                    var safe_scale := clampf(minf(target_height / bounds.size.y, width_limit / horizontal_size), 0.005, 3.0)
+                    model_instance.scale = Vector3.ONE * safe_scale
+                    model_floor_offset = -bounds.position.y * safe_scale + 0.015
+                    model_instance.position.y = model_floor_offset
+                    animation_player = _find_animation_player(model_instance)
+                    using_imported_model = animation_player != null
+                    if using_imported_model:
+                        return
+                model_instance.queue_free()
+                model_instance = null
     var coat := StandardMaterial3D.new()
     coat.albedo_color = Color(0.48, 0.31, 0.17)
     coat.roughness = 0.95
