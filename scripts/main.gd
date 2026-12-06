@@ -4,6 +4,7 @@ const PlayerScript = preload("res://scripts/player.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
 const JoystickScript = preload("res://scripts/virtual_joystick.gd")
 const WildlifeScript = preload("res://scripts/wildlife.gd")
+const NPCScript = preload("res://scripts/npc.gd")
 
 var hero: EldoriaPlayer
 var camera: Camera3D
@@ -32,6 +33,7 @@ func _ready() -> void:
     _update_chunks(true)
     spawn_rng.randomize()
     _spawn_enemies()
+    _spawn_village_npcs()
     _create_camera()
     _create_hud()
     _refresh_hud()
@@ -201,46 +203,58 @@ func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node
     parent.add_child(hill)
 
 func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> void:
-    var building := Node3D.new()
-    building.position = pos
-    building.rotation.y = rng.randf_range(0.0, TAU)
-    parent.add_child(building)
-    var stone := StandardMaterial3D.new()
-    stone.albedo_color = Color(0.34, 0.32, 0.27)
-    stone.roughness = 0.96
-    var wood := StandardMaterial3D.new()
-    wood.albedo_color = Color(0.23, 0.13, 0.075)
-    wood.roughness = 0.92
+    var choices := [
+        "res://assets/village/House_1.glb",
+        "res://assets/village/House_2.glb",
+        "res://assets/village/House_3.glb",
+        "res://assets/village/Inn.glb",
+        "res://assets/village/Blacksmith.glb",
+        "res://assets/village/MarketStand_1.glb",
+        "res://assets/village/Mill.glb",
+        "res://assets/village/Stable.glb",
+        "res://assets/village/Well.glb",
+        "res://assets/village/Bell_Tower.glb"
+    ]
+    var path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    if not ResourceLoader.exists(path):
+        return
+    var packed := load(path) as PackedScene
+    if packed == null:
+        return
+    var structure := packed.instantiate() as Node3D
+    if structure == null:
+        return
+    structure.position = pos
+    structure.rotation.y = rng.randf_range(0.0, TAU)
+    var s := 1.0
+    if "MarketStand" in path or "Well" in path:
+        s = 0.85
+    structure.scale = Vector3.ONE * s
+    parent.add_child(structure)
+
+func _spawn_village_npcs() -> void:
+    var models := [
+        "res://assets/npcs/Knight.glb",
+        "res://assets/npcs/Barbarian.glb",
+        "res://assets/npcs/Mage.glb",
+        "res://assets/npcs/Rogue.glb"
+    ]
     for i in range(4):
-        var wall := MeshInstance3D.new()
-        var wall_mesh := BoxMesh.new()
-        wall_mesh.size = Vector3(3.8, 1.8, 0.22) if i < 2 else Vector3(0.22, 1.8, 3.8)
-        wall.mesh = wall_mesh
-        if i == 0:
-            wall.position = Vector3(0.0, 0.9, -1.8)
-        elif i == 1:
-            wall.position = Vector3(0.0, 0.9, 1.8)
-        elif i == 2:
-            wall.position = Vector3(-1.8, 0.9, 0.0)
-        else:
-            wall.position = Vector3(1.8, 0.9, 0.0)
-        wall.material_override = stone
-        building.add_child(wall)
-    var roof := MeshInstance3D.new()
-    var roof_mesh := PrismMesh.new()
-    roof_mesh.size = Vector3(4.4, 1.25, 4.4)
-    roof.mesh = roof_mesh
-    roof.position.y = 2.15
-    roof.material_override = wood
-    building.add_child(roof)
-    for i in range(3):
-        var post := MeshInstance3D.new()
-        var post_mesh := BoxMesh.new()
-        post_mesh.size = Vector3(0.16, 2.1, 0.16)
-        post.mesh = post_mesh
-        post.position = Vector3(-1.65 + float(i) * 1.65, 1.05, -1.65)
-        post.material_override = wood
-        building.add_child(post)
+        var path: String = models[i]
+        if not ResourceLoader.exists(path):
+            continue
+        var packed := load(path) as PackedScene
+        if packed == null:
+            continue
+        var npc := NPCScript.new()
+        npc.name = "Viajante_%d" % (i + 1)
+        var model := packed.instantiate() as Node3D
+        if model == null:
+            continue
+        model.scale = Vector3.ONE * 0.85
+        npc.add_child(model)
+        npc.position = _random_spawn_position(6.0, 13.0)
+        add_child(npc)
 
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
@@ -471,21 +485,37 @@ func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3
 
 func _spawn_hostile() -> void:
     var enemy: EldoriaEnemy = EnemyScript.new()
-    var is_monster := spawn_rng.randf() < 0.22
-    if is_monster:
-        enemy.name = "Monstro_%d" % spawn_rng.randi()
-        enemy.max_health = 95
-        enemy.damage = 15
-        enemy.move_speed = 2.35
-        enemy.experience_reward = 70
-        enemy.scale = Vector3(1.35, 1.35, 1.35)
-    else:
+    var roll := spawn_rng.randf()
+    if roll < 0.35:
         enemy.name = "Goblin_%d" % spawn_rng.randi()
         enemy.max_health = 50
         enemy.damage = 8
         enemy.move_speed = 2.0
         enemy.experience_reward = 35
-    enemy.model_path = "res://assets/creatures/minion-b01.glb" if is_monster else "res://assets/creatures/minion-a01.glb"
+        enemy.model_path = "res://assets/creatures/minion-a01.glb"
+    elif roll < 0.62:
+        enemy.name = "Esqueleto_%d" % spawn_rng.randi()
+        enemy.max_health = 68
+        enemy.damage = 11
+        enemy.move_speed = 1.8
+        enemy.experience_reward = 48
+        enemy.model_path = "res://assets/monsters/Skeleton_Minion.glb"
+    elif roll < 0.84:
+        enemy.name = "Slime_%d" % spawn_rng.randi()
+        enemy.max_health = 75
+        enemy.damage = 12
+        enemy.move_speed = 1.45
+        enemy.experience_reward = 55
+        enemy.model_path = "res://assets/monsters/Slime.glb"
+        enemy.scale = Vector3(0.9, 0.9, 0.9)
+    else:
+        enemy.name = "Monstro_%d" % spawn_rng.randi()
+        enemy.max_health = 95
+        enemy.damage = 15
+        enemy.move_speed = 2.15
+        enemy.experience_reward = 70
+        enemy.model_path = "res://assets/monsters/Bat.glb"
+        enemy.scale = Vector3(0.8, 0.8, 0.8)
     enemy.position = _random_spawn_position(18.0, 28.0)
     add_child(enemy)
 
