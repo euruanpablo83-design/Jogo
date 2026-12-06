@@ -76,11 +76,11 @@ func _build_animal() -> void:
                 model_instance.rotation.y = PI
                 visual.add_child(model_instance)
                 var bounds := _model_bounds(model_instance, model_instance)
-                var target_height := 0.62
+                var target_height := 0.58
                 if "Doe" in model_path:
-                    target_height = 1.22
+                    target_height = 1.08
                 elif "WildBoar" in model_path:
-                    target_height = 0.88
+                    target_height = 0.78
                 if bounds.size.y > 0.01:
                     model_instance.scale = Vector3.ONE * (target_height / bounds.size.y)
                     model_floor_offset = -bounds.position.y * model_instance.scale.y
