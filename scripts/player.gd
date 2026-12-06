@@ -203,18 +203,20 @@ func _build_character() -> void:
                 else:
                     # Modelo importado com medidas invalidas: mantem-no invisivel e usa o guerreiro procedural.
                     hero_model.scale = Vector3.ONE * 0.0001
+                    hero_model.visible = false
                     hero_animation_player = null
-                var imported_armor := StandardMaterial3D.new()
-                imported_armor.albedo_color = Color(0.22, 0.36, 0.52)
-                hit_flash = imported_armor
-                var imported_collision := CollisionShape3D.new()
-                var imported_capsule := CapsuleShape3D.new()
-                imported_capsule.radius = 0.38
-                imported_capsule.height = 1.8
-                imported_collision.shape = imported_capsule
-                imported_collision.position.y = 0.9
-                add_child(imported_collision)
-                return
+                if hero_model.visible:
+                    var imported_armor := StandardMaterial3D.new()
+                    imported_armor.albedo_color = Color(0.22, 0.36, 0.52)
+                    hit_flash = imported_armor
+                    var imported_collision := CollisionShape3D.new()
+                    var imported_capsule := CapsuleShape3D.new()
+                    imported_capsule.radius = 0.38
+                    imported_capsule.height = 1.8
+                    imported_collision.shape = imported_capsule
+                    imported_collision.position.y = 0.9
+                    add_child(imported_collision)
+                    return
 
     var armor := StandardMaterial3D.new()
     armor.albedo_color = Color(0.22, 0.36, 0.52)
