@@ -83,6 +83,27 @@ jobs:
           curl -fL --retry 3 https://gobkit.com/freebies/animal012/WildBoar.glb -o assets/creatures/WildBoar.glb
           test $(find assets/creatures -name '*.glb' -size +1k | wc -l) -eq 5
 
+      - name: Download CC0 medieval village, NPC and monster models
+        shell: bash
+        run: |
+          mkdir -p assets/village assets/npcs assets/monsters
+          BASE="https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb"
+          for model in House_1 House_2 House_3 Inn Blacksmith MarketStand_1 Mill Stable Well Bell_Tower; do
+            curl -fL --retry 3 "$BASE/medieval_village_pack/$model.glb" -o "assets/village/$model.glb"
+          done
+          for model in Knight Barbarian Mage Rogue; do
+            curl -fL --retry 3 "https://raw.githubusercontent.com/euuuuuuan/cairnfall-public/main/assets/vendor/kaykit_adventurers/$model.glb" -o "assets/npcs/$model.glb"
+          done
+          for model in Skeleton_Minion Skeleton_Warrior Skeleton_Rogue Skeleton_Mage; do
+            curl -fL --retry 3 "https://raw.githubusercontent.com/euuuuuuan/cairnfall-public/main/assets/vendor/kaykit_skeletons/$model.glb" -o "assets/monsters/$model.glb"
+          done
+          for model in Bat Dragon Slime; do
+            curl -fL --retry 3 "https://raw.githubusercontent.com/euuuuuuan/cairnfall-public/main/assets/vendor/quaternius_monsters/$model.glb" -o "assets/monsters/$model.glb"
+          done
+          test $(find assets/village -name '*.glb' -size +1k | wc -l) -eq 10
+          test $(find assets/npcs -name '*.glb' -size +1k | wc -l) -eq 4
+          test $(find assets/monsters -name '*.glb' -size +1k | wc -l) -eq 7
+
       - name: Import project resources
         run: ./Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit
 
