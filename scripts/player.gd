@@ -193,9 +193,17 @@ func _build_character() -> void:
                     hero_animation_player.animation_finished.connect(_on_hero_animation_finished)
                     _play_hero_animation("idle")
                 var hero_bounds := _hero_model_bounds(hero_model, hero_model)
-                if hero_bounds.size.y > 0.01:
-                    hero_model.scale = Vector3.ONE * (1.78 / hero_bounds.size.y)
-                    hero_model.position.y = -hero_bounds.position.y * hero_model.scale.y
+                var hero_width := maxf(hero_bounds.size.x, hero_bounds.size.z)
+                if hero_bounds.size.y >= 0.25 and hero_bounds.size.y <= 8.0 and hero_width >= 0.15 and hero_width <= 8.0:
+                    var height_scale := 1.72 / hero_bounds.size.y
+                    var width_scale := 0.98 / hero_width
+                    var safe_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
+                    hero_model.scale = Vector3.ONE * safe_scale
+                    hero_model.position.y = -hero_bounds.position.y * safe_scale + 0.015
+                else:
+                    # Modelo importado com medidas invalidas: mantem-no invisivel e usa o guerreiro procedural.
+                    hero_model.scale = Vector3.ONE * 0.0001
+                    hero_animation_player = null
                 var imported_armor := StandardMaterial3D.new()
                 imported_armor.albedo_color = Color(0.22, 0.36, 0.52)
                 hit_flash = imported_armor
