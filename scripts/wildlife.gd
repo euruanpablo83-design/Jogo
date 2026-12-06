@@ -81,20 +81,21 @@ func _build_animal() -> void:
                     target_height = 1.08
                 elif "WildBoar" in model_path:
                     target_height = 0.78
-                if bounds.size.y > 0.01:
+                var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+                var max_width := 1.15 if "Doe" in model_path else (0.95 if "WildBoar" in model_path else 0.72)
+                var valid_bounds := bounds.size.y >= 0.25 and bounds.size.y <= 8.0 and horizontal_size >= 0.15 and horizontal_size <= 8.0
+                if valid_bounds:
                     var height_scale := target_height / bounds.size.y
-                    var horizontal_size := maxf(bounds.size.x, bounds.size.z)
-                    var max_width := 1.35 if "Doe" in model_path else (1.05 if "WildBoar" in model_path else 0.85)
-                    var width_scale := max_width / horizontal_size if horizontal_size > 0.01 else height_scale
-                    var model_scale := minf(height_scale, width_scale)
+                    var width_scale := max_width / horizontal_size
+                    var model_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
                     model_instance.scale = Vector3.ONE * model_scale
-                    model_floor_offset = -bounds.position.y * model_scale + 0.025
+                    model_floor_offset = -bounds.position.y * model_scale + 0.02
                 else:
-                    model_instance.scale = Vector3.ONE * 0.25
-                    model_floor_offset = 0.025
+                    model_instance.scale = Vector3.ONE * 0.0001
+                    model_floor_offset = 0.0
                 model_instance.position.y = model_floor_offset
                 animation_player = _find_animation_player(model_instance)
-                using_imported_model = animation_player != null
+                using_imported_model = animation_player != null and valid_bounds
                 if using_imported_model:
                     return
     var coat := StandardMaterial3D.new()
