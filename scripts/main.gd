@@ -304,8 +304,7 @@ func _spawn_village_npcs() -> void:
         if model == null:
             continue
         var npc_bounds := _scene_mesh_bounds(model, model)
-        if npc_bounds.size.y > 0.01:
-            var horizontal_size := maxf(npc_bounds.size.x, npc_bounds.size.z)
+        var horizontal_size := maxf(npc_bounds.size.x, npc_bounds.size.z)
         if npc_bounds.size.y >= 0.25 and npc_bounds.size.y <= 8.0 and horizontal_size >= 0.15 and horizontal_size <= 8.0:
             var height_scale := 1.65 / npc_bounds.size.y
             var width_scale := 1.0 / horizontal_size
