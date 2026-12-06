@@ -70,7 +70,7 @@ func _physics_process(delta: float) -> void:
 func _animate_locomotion(delta: float, speed: float) -> void:
     if not is_instance_valid(left_arm) or not is_instance_valid(right_arm) or not is_instance_valid(left_leg) or not is_instance_valid(right_leg):
         if is_instance_valid(body_visual):
-            body_visual.position.y = 0.92 + absf(sin(anim_time * 3.0)) * 0.025 * locomotion_blend
+            body_visual.position.y = absf(sin(anim_time * 3.0)) * 0.025 * locomotion_blend
         return
     var moving := locomotion_blend > 0.03
     var stride_speed := lerpf(2.0, 10.5, locomotion_blend)
@@ -97,6 +97,10 @@ func attack() -> void:
         windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 1.05), 0.12)
         windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, -1.35), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
         windup.tween_callback(_finish_attack_animation).set_delay(0.12)
+    else:
+        var reset_attack := create_tween()
+        reset_attack.tween_interval(0.38)
+        reset_attack.tween_callback(func(): attacking = false)
     var forward := -global_transform.basis.z
     for enemy in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(enemy):
