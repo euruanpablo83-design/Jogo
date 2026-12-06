@@ -110,14 +110,21 @@ func attack() -> void:
         var reset_attack := create_tween()
         reset_attack.tween_interval(0.38)
         reset_attack.tween_callback(func(): attacking = false)
+
+    # A espada atinge uma area frontal ampla, sem depender da altura do pivot.
     var forward := -global_transform.basis.z
+    forward.y = 0.0
+    forward = forward.normalized()
     for enemy in get_tree().get_nodes_in_group("enemies"):
-        if not is_instance_valid(enemy):
+        if not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
             continue
         var offset: Vector3 = enemy.global_position - global_position
-        var distance := offset.length()
-        if distance <= attack_range and distance > 0.01 and forward.dot(offset.normalized()) > 0.05:
-            enemy.take_damage(attack_damage, global_position)
+        var horizontal_offset := Vector3(offset.x, 0.0, offset.z)
+        var horizontal_distance := horizontal_offset.length()
+        if horizontal_distance <= 3.8 and absf(offset.y) <= 2.5 and horizontal_distance > 0.01:
+            var facing_dot := forward.dot(horizontal_offset.normalized())
+            if facing_dot > -0.15:
+                enemy.take_damage(attack_damage, global_position)
 
 func _finish_attack_animation() -> void:
     if is_instance_valid(sword_pivot):
@@ -179,6 +186,7 @@ func _build_character() -> void:
             hero_model = imported_scene.instantiate() as Node3D
             if hero_model != null:
                 hero_model.name = "KnightVisual"
+                hero_model.rotation.y = PI
                 body_visual.add_child(hero_model)
                 hero_animation_player = _find_hero_animation_player(hero_model)
                 if is_instance_valid(hero_animation_player):
