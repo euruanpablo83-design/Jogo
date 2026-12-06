@@ -14,6 +14,8 @@ var using_imported_model: bool = false
 var last_anim: String = ""
 
 func _ready() -> void:
+    floor_snap_length = 0.85
+    floor_max_angle = deg_to_rad(55.0)
     add_to_group("wildlife")
     player = get_tree().get_first_node_in_group("player")
     _build_animal()
