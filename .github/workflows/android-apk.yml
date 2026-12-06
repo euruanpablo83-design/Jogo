@@ -104,6 +104,22 @@ jobs:
           test $(find assets/npcs -name '*.glb' -size +1k | wc -l) -eq 4
           test $(find assets/monsters -name '*.glb' -size +1k | wc -l) -eq 7
 
+      - name: Download CC0 PBR world textures from ambientCG
+        shell: bash
+        run: |
+          mkdir -p assets/textures /tmp/eldoria-pbr
+          for material in Grass001 Ground037 Rock030; do
+            curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_1K-JPG.zip" -o "/tmp/eldoria-pbr/${material}.zip"
+            mkdir -p "/tmp/eldoria-pbr/${material}"
+            unzip -q "/tmp/eldoria-pbr/${material}.zip" -d "/tmp/eldoria-pbr/${material}"
+            color_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Color.jpg' | head -n 1)"
+            test -n "$color_map"
+            cp "$color_map" "assets/textures/${material}.jpg"
+          done
+          test -s assets/textures/Grass001.jpg
+          test -s assets/textures/Ground037.jpg
+          test -s assets/textures/Rock030.jpg
+
       - name: Import project resources
         run: ./Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit
 
