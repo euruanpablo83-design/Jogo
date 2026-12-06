@@ -314,6 +314,10 @@ func _hero_model_bounds(node: Node, root: Node3D) -> AABB:
 func _play_hero_animation(action: String, looped: bool = true) -> bool:
     if not is_instance_valid(hero_animation_player):
         return false
+    if (action == "idle" or action == "walk") and hero_animation_player.is_playing():
+        var current := String(hero_animation_player.current_animation).to_lower()
+        if current.contains("hit") or current.contains("attack"):
+            return true
     var hints := []
     match action:
         "idle": hints = ["idle"]
