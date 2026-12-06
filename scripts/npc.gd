@@ -19,11 +19,19 @@ func _process(delta: float) -> void:
         var angle := randf_range(0.0, TAU)
         direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > 0.35 else Vector3.ZERO
     position += direction * speed * delta
+    var ground_height := _terrain_height(position.x, position.z)
+    position.y = lerpf(position.y, ground_height + 0.035, minf(1.0, delta * 12.0))
     if direction.length() > 0.1:
         rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 3.0)
         _play_animation("Walking_A")
     else:
         _play_animation("Idle")
+
+func _terrain_height(x: float, z: float) -> float:
+    var broad := sin(x * 0.075) * cos(z * 0.068) * 1.45
+    var rolling := sin((x + z) * 0.15) * cos((x - z) * 0.13) * 0.42
+    var detail := sin(x * 0.43 + z * 0.27) * 0.12
+    return broad + rolling + detail
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:
