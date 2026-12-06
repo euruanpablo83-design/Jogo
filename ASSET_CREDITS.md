@@ -30,3 +30,8 @@ Os modelos são usados como conteúdo do jogo, não como pacote independente de 
 - `assets/textures/Rock030.jpg`: Rock 030, superfície rochosa usada em pedras. https://ambientcg.com/view?id=Rock030
 - Licença dos três materiais: CC0 1.0 Universal. https://docs.ambientcg.com/license/
 - Os pacotes são baixados em resolução 1K durante a compilação e apenas os mapas de cor JPG são incluídos no APK.
+
+## Árvores e vegetação — Quaternius
+- Arquivos: `assets/nature/*.glb` (CommonTree_1, CommonTree_3, BirchTree_2, PineTree_1).
+- Origem: Quaternius Ultimate Nature Pack, CC0 1.0: https://quaternius.com/packs/ultimatenature.html
+- Espelho dos modelos GLB: https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb/nature_pack
