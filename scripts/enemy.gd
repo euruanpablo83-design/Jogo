@@ -143,18 +143,20 @@ func _build_enemy() -> void:
                 elif "Bat" in model_path:
                     target_height = 0.62
                     max_width = 1.1
-                if bounds.size.y > 0.01:
+                var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+                var valid_bounds := bounds.size.y >= 0.25 and bounds.size.y <= 8.0 and horizontal_size >= 0.15 and horizontal_size <= 8.0
+                if valid_bounds:
                     var height_scale := target_height / bounds.size.y
-                    var horizontal_size := maxf(bounds.size.x, bounds.size.z)
-                    var width_scale := max_width / horizontal_size if horizontal_size > 0.01 else height_scale
-                    var model_scale := minf(height_scale, width_scale)
+                    var width_scale := max_width / horizontal_size
+                    var model_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
                     model_instance.scale = Vector3.ONE * model_scale
-                    model_instance.position.y = -bounds.position.y * model_scale + 0.025
+                    model_instance.position.y = -bounds.position.y * model_scale + 0.02
                 else:
-                    model_instance.scale = Vector3.ONE * 0.28
-                    model_instance.position.y = 0.025
+                    # Evita que AABBs quebradas transformem o monstro em um objeto gigante.
+                    model_instance.scale = Vector3.ONE * 0.0001
+                    model_instance.position.y = 0.0
                 animation_player = _find_animation_player(model_instance)
-                using_imported_model = animation_player != null
+                using_imported_model = animation_player != null and valid_bounds
                 if using_imported_model:
                     return
     var body := MeshInstance3D.new()
