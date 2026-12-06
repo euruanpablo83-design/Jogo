@@ -82,7 +82,7 @@ func _animate_locomotion(delta: float, speed: float) -> void:
     var moving := locomotion_blend > 0.03
     var stride_speed := lerpf(2.0, 10.5, locomotion_blend)
     var swing := sin(anim_time * stride_speed) * locomotion_blend
-    body_visual.position.y = 0.92 + absf(sin(anim_time * stride_speed)) * 0.075 * locomotion_blend
+    body_visual.position.y = absf(sin(anim_time * stride_speed)) * 0.045 * locomotion_blend
     body_visual.rotation.z = lerpf(body_visual.rotation.z, -swing * 0.045, delta * 10.0)
     left_arm.rotation.x = swing * 0.72
     right_arm.rotation.x = -swing * 0.72
