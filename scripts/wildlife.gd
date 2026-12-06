@@ -12,6 +12,7 @@ var model_instance: Node3D
 var animation_player: AnimationPlayer
 var using_imported_model: bool = false
 var last_anim: String = ""
+var model_floor_offset: float = 0.0
 
 func _ready() -> void:
     floor_snap_length = 0.85
@@ -72,14 +73,20 @@ func _build_animal() -> void:
         if packed != null:
             model_instance = packed.instantiate() as Node3D
             if model_instance != null:
-                var model_scale := 0.24
-                if "Doe" in model_path:
-                    model_scale = 0.38
-                elif "WildBoar" in model_path:
-                    model_scale = 0.32
-                model_instance.scale = Vector3.ONE * model_scale
                 model_instance.rotation.y = PI
                 visual.add_child(model_instance)
+                var bounds := _model_bounds(model_instance, model_instance)
+                var target_height := 0.62
+                if "Doe" in model_path:
+                    target_height = 1.22
+                elif "WildBoar" in model_path:
+                    target_height = 0.88
+                if bounds.size.y > 0.01:
+                    model_instance.scale = Vector3.ONE * (target_height / bounds.size.y)
+                    model_floor_offset = -bounds.position.y * model_instance.scale.y
+                else:
+                    model_instance.scale = Vector3.ONE * 0.28
+                model_instance.position.y = model_floor_offset
                 animation_player = _find_animation_player(model_instance)
                 using_imported_model = animation_player != null
                 if using_imported_model:
@@ -137,10 +144,25 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 func _play_model_animation(wanted: String) -> void:
     if not is_instance_valid(animation_player) or last_anim == wanted:
         return
-    for clip in animation_player.get_animation_list():
-        if clip.to_lower() == wanted.to_lower():
-            animation_player.play(clip)
-            last_anim = wanted
-            return
-    if wanted != "idle":
-        _play_model_animation("idle")
+    var hints := ["idle"] if wanted == "idle" else ["walk", "run", "move"]
+    for hint in hints:
+        for clip in animation_player.get_animation_list():
+            if String(clip).to_lower().contains(hint):
+                animation_player.play(clip, 0.12)
+                last_anim = wanted
+                return
+
+func _model_bounds(node: Node, root: Node3D) -> AABB:
+    var combined := AABB()
+    var has_bounds := false
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh_node := node as MeshInstance3D
+        combined = mesh_node.mesh.get_aabb() * (root.global_transform.affine_inverse() * mesh_node.global_transform)
+        has_bounds = true
+    for child in node.get_children():
+        if child is Node3D:
+            var child_bounds := _model_bounds(child, root)
+            if child_bounds.size.length_squared() > 0.0001:
+                combined = combined.merge(child_bounds) if has_bounds else child_bounds
+                has_bounds = true
+    return combined if has_bounds else AABB()
