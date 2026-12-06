@@ -23,3 +23,10 @@ Os modelos abaixo são incorporados ao jogo durante a compilação Android. As l
 - Licença: CC0 1.0. Registro: https://github.com/euuuuuuan/cairnfall-public/blob/main/CREDITS.md
 
 Os modelos são usados como conteúdo do jogo, não como pacote independente de assets. Os créditos são mantidos mesmo quando CC0 não exige atribuição.
+
+## Texturas PBR de terreno — ambientCG
+- `assets/textures/Grass001.jpg`: Grass 001, superfície de grama. https://ambientcg.com/view?id=Grass001
+- `assets/textures/Ground037.jpg`: Ground 037, terra úmida e musgo usada no caminho. https://ambientcg.com/view?id=Ground037
+- `assets/textures/Rock030.jpg`: Rock 030, superfície rochosa usada em pedras. https://ambientcg.com/view?id=Rock030
+- Licença dos três materiais: CC0 1.0 Universal. https://docs.ambientcg.com/license/
+- Os pacotes são baixados em resolução 1K durante a compilação e apenas os mapas de cor JPG são incluídos no APK.
