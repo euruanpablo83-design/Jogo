@@ -47,7 +47,7 @@ func _physics_process(delta: float) -> void:
         if using_imported_model:
             _play_model_animation("walk")
         else:
-            body_visual.position.y = 0.78 + absf(sin(anim_time * 9.0)) * 0.06
+            body_visual.position.y = absf(sin(anim_time * 9.0)) * 0.035
     else:
         velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
         velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
@@ -55,7 +55,7 @@ func _physics_process(delta: float) -> void:
             if not attack_busy:
                 _play_model_animation("idle")
         else:
-            body_visual.position.y = 0.78 + sin(anim_time * 2.0) * 0.018
+            body_visual.position.y = absf(sin(anim_time * 2.0)) * 0.012
     if distance <= 1.65 and attack_timer <= 0.0 and not attack_busy:
         _perform_attack()
     if not is_on_floor():
