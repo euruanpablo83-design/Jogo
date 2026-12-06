@@ -105,12 +105,12 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
             # Dois triangulos com UVs de mundo consistentes. A normal e calculada da geometria inclinada.
-            terrain_tool.set_color(_terrain_color(wx0, wz0)); terrain_tool.set_uv(Vector2(wx0 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p00)
-            terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
-            terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
-            terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.16, wz0 * 0.16)); terrain_tool.add_vertex(p10)
-            terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p01)
-            terrain_tool.set_color(_terrain_color(wx1, wz1)); terrain_tool.set_uv(Vector2(wx1 * 0.16, wz1 * 0.16)); terrain_tool.add_vertex(p11)
+            terrain_tool.set_color(_terrain_color(wx0, wz0)); terrain_tool.set_uv(Vector2(wx0 * 0.72, wz0 * 0.72)); terrain_tool.add_vertex(p00)
+            terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.72, wz1 * 0.72)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.72, wz0 * 0.72)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.72, wz0 * 0.72)); terrain_tool.add_vertex(p10)
+            terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.72, wz1 * 0.72)); terrain_tool.add_vertex(p01)
+            terrain_tool.set_color(_terrain_color(wx1, wz1)); terrain_tool.set_uv(Vector2(wx1 * 0.72, wz1 * 0.72)); terrain_tool.add_vertex(p11)
     terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
@@ -118,7 +118,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     var terrain_material := StandardMaterial3D.new()
     terrain_material.vertex_color_use_as_albedo = true
     terrain_material.albedo_texture = load("res://assets/textures/Grass001.jpg")
-    terrain_material.uv1_scale = Vector3(0.72, 0.72, 1.0)
+    terrain_material.uv1_scale = Vector3.ONE
     terrain_material.roughness = 1.0
     terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     ground_mesh.material_override = terrain_material
