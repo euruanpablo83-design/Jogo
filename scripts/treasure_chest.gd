@@ -4,10 +4,19 @@ class_name EldoriaTreasureChest
 var opened: bool = false
 var lid_pivot: Node3D
 var chest_material: StandardMaterial3D
+var despawn_timer: float = -1.0
 
 func _ready() -> void:
     add_to_group("treasure_chests")
     _build_chest()
+
+func _process(delta: float) -> void:
+    if opened:
+        if despawn_timer < 0.0:
+            despawn_timer = 30.0
+        despawn_timer -= delta
+        if despawn_timer <= 0.0:
+            queue_free()
 
 func _build_chest() -> void:
     var base := MeshInstance3D.new()
@@ -67,9 +76,9 @@ func open(player: Node) -> String:
         ["Essência de Slime", randi_range(1, 3)]
     ]
     var reward: Array = drops.pick_random()
-    player.add_item(String(reward[0]), int(reward[1]))
+    player.call("add_item", String(reward[0]), int(reward[1]))
     if randf() < 0.35:
-        player.add_item("Poção de Vida", 1)
-    player.gain_experience(12)
+        player.call("add_item", "Poção de Vida", 1)
+    player.call("gain_experience", 12)
     chest_material.albedo_color = Color(0.22, 0.19, 0.12)
     return "Baú aberto: %s × %d" % [str(reward[0]), int(reward[1])]
