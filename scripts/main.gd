@@ -24,6 +24,7 @@ var blast_button: Button
 var blink_button: Button
 var dodge_button: Button
 var minimap: Control
+var hud_font: Font
 var attack_button: Button
 var attack_held: bool = false
 var message_label: Label
@@ -575,8 +576,6 @@ func _create_forest() -> void:
             _create_bush(Vector3(bx, 0.0, bz))
 
 func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
-    # Todas as arvores usam uma ancora na altura exata da malha visivel.
-    # Os modelos externos foram removidos para evitar pivots/origens inconsistentes.
     var tree_parent := parent if parent != null else self
     var world_x := pos.x + (parent.global_position.x if parent != null else 0.0)
     var world_z := pos.z + (parent.global_position.z if parent != null else 0.0)
@@ -584,71 +583,94 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("EldoriaTree:%0.3f:%0.3f" % [world_x, world_z]))
-    var tree := Node3D.new()
-    tree.name = "Tree_Grounded"
-    tree.position = pos
-    tree.rotation.y = rng.randf_range(0.0, TAU)
-    tree.scale = Vector3(rng.randf_range(0.88, 1.12), rng.randf_range(0.92, 1.10), rng.randf_range(0.88, 1.12))
+    var choices: Array[String] = []
+    match _biome_at(world_x, world_z):
+        "Neve":
+            choices = ["res://assets/nature/PineTree_Snow_1.glb", "res://assets/nature/PineTree_Snow_2.glb", "res://assets/nature/BirchTree_Snow_1.glb", "res://assets/nature/BirchTree_Snow_2.glb"]
+        "Montanhas":
+            choices = ["res://assets/nature/PineTree_1.glb", "res://assets/nature/PineTree_2.glb", "res://assets/nature/PineTree_3.glb"]
+        "Planícies":
+            choices = ["res://assets/nature/BirchTree_1.glb", "res://assets/nature/BirchTree_2.glb", "res://assets/nature/BirchTree_3.glb", "res://assets/nature/BirchTree_Autumn_1.glb"]
+        "Deserto":
+            choices = ["res://assets/nature/PalmTree_1.glb", "res://assets/nature/PalmTree_2.glb"]
+        _:
+            choices = ["res://assets/nature/CommonTree_1.glb", "res://assets/nature/CommonTree_2.glb", "res://assets/nature/CommonTree_3.glb", "res://assets/nature/CommonTree_4.glb", "res://assets/nature/CommonTree_5.glb", "res://assets/nature/CommonTree_Autumn_1.glb"]
 
+    var model_path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    var tree_root := Node3D.new()
+    tree_root.name = "TexturedTree"
+    tree_root.position = pos
+    tree_root.rotation.y = rng.randf_range(0.0, TAU)
+    tree_root.scale = Vector3.ONE * rng.randf_range(0.88, 1.12)
+
+    var packed := load(model_path) as PackedScene if ResourceLoader.exists(model_path) else null
+    if packed != null:
+        var model := packed.instantiate() as Node3D
+        if model != null:
+            tree_root.add_child(model)
+            var bounds := _scene_mesh_bounds(model, model)
+            var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+            if bounds.size.y > 0.25 and horizontal_size > 0.15:
+                var model_scale := clampf(minf(rng.randf_range(4.5, 5.8) / bounds.size.y, 5.2 / horizontal_size), 0.005, 8.0)
+                model.scale = Vector3.ONE * model_scale
+                model.position = -bounds.position * model_scale
+                tree_parent.add_child(tree_root)
+                return
+            model.queue_free()
+
+    # Fallback visual if an external model is unavailable or has invalid bounds.
     var bark := StandardMaterial3D.new()
-    bark.albedo_color = Color(0.24 + rng.randf_range(-0.035, 0.035), 0.125, 0.065)
+    bark.albedo_color = Color(0.24, 0.125, 0.065)
     bark.roughness = 0.96
     var trunk := MeshInstance3D.new()
     var trunk_mesh := CylinderMesh.new()
     trunk_mesh.top_radius = 0.14
     trunk_mesh.bottom_radius = 0.24
     trunk_mesh.height = 1.75
-    trunk_mesh.radial_segments = 7
     trunk.mesh = trunk_mesh
     trunk.position.y = 0.875
     trunk.material_override = bark
-    tree.add_child(trunk)
-
+    tree_root.add_child(trunk)
     var foliage := StandardMaterial3D.new()
-    foliage.albedo_color = Color(
-        rng.randf_range(0.075, 0.12),
-        rng.randf_range(0.24, 0.34),
-        rng.randf_range(0.085, 0.13)
-    )
+    foliage.albedo_color = Color(0.09, 0.29, 0.11)
     foliage.roughness = 0.92
-
-    # Copa em camadas sobrepostas: a camada inferior toca visualmente o tronco.
-    for layer in range(3):
+    for layer_index in range(3):
         var crown := MeshInstance3D.new()
         var crown_mesh := SphereMesh.new()
-        crown_mesh.radius = 0.92 - float(layer) * 0.13
-        crown_mesh.height = 1.42 - float(layer) * 0.16
+        crown_mesh.radius = 0.92 - float(layer_index) * 0.13
+        crown_mesh.height = 1.42 - float(layer_index) * 0.16
         crown_mesh.radial_segments = 8
         crown_mesh.rings = 4
         crown.mesh = crown_mesh
-        crown.position = Vector3(
-            rng.randf_range(-0.10, 0.10),
-            1.95 + float(layer) * 0.52,
-            rng.randf_range(-0.10, 0.10)
-        )
-        crown.scale = Vector3(1.0, 1.0 + rng.randf_range(-0.08, 0.10), 1.0)
+        crown.position = Vector3(0.0, 1.95 + float(layer_index) * 0.52, 0.0)
         crown.material_override = foliage
-        tree.add_child(crown)
-
-    # Raizes baixas ajudam a integrar a arvore ao chao sem deslocar sua ancora.
-    for root_index in range(4):
-        var root := MeshInstance3D.new()
-        var root_mesh := CylinderMesh.new()
-        root_mesh.top_radius = 0.045
-        root_mesh.bottom_radius = 0.12
-        root_mesh.height = 0.42
-        root_mesh.radial_segments = 5
-        root.mesh = root_mesh
-        var angle := float(root_index) * TAU / 4.0
-        root.position = Vector3(cos(angle) * 0.16, 0.12, sin(angle) * 0.16)
-        root.rotation.z = cos(angle) * 0.42
-        root.rotation.x = sin(angle) * 0.42
-        root.material_override = bark
-        tree.add_child(root)
-
-    tree_parent.add_child(tree)
+        tree_root.add_child(crown)
+    tree_parent.add_child(tree_root)
 
 func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
+    var target_parent := parent if parent != null else self
+    var rng := RandomNumberGenerator.new()
+    rng.seed = int(hash("EldoriaRock:%0.3f:%0.3f" % [pos.x, pos.z]))
+    var biome := _biome_at(pos.x + (parent.global_position.x if parent != null else 0.0), pos.z + (parent.global_position.z if parent != null else 0.0))
+    var choices := ["res://assets/nature/Rock_1.glb", "res://assets/nature/Rock_2.glb", "res://assets/nature/Rock_3.glb", "res://assets/nature/Rock_4.glb"]
+    if biome == "Floresta":
+        choices.append_array(["res://assets/nature/Rock_Moss_1.glb", "res://assets/nature/Rock_Moss_2.glb", "res://assets/nature/Rock_Moss_3.glb"])
+    var path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+    if packed != null:
+        var model := packed.instantiate() as Node3D
+        if model != null:
+            var bounds := _scene_mesh_bounds(model, model)
+            var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+            if bounds.size.y > 0.05 and horizontal_size > 0.05:
+                var scale_factor := clampf(0.9 / maxf(bounds.size.y, horizontal_size), 0.005, 8.0)
+                model.scale = Vector3.ONE * scale_factor
+                model.position = -bounds.position * scale_factor
+                model.position += Vector3(0.0, 0.04, 0.0)
+                model.position += pos
+                model.rotation = Vector3(pos.x * 0.13, pos.z * 0.17, pos.x * 0.09)
+                target_parent.add_child(model)
+                return
     var rock := MeshInstance3D.new()
     var mesh := SphereMesh.new()
     mesh.radius = 0.55
@@ -656,14 +678,13 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     rock.mesh = mesh
     rock.position = pos + Vector3(0.0, 0.25, 0.0)
     rock.scale = Vector3(1.2, 0.7, 0.9)
-    rock.rotation = Vector3(pos.x * 0.13, pos.z * 0.17, pos.x * 0.09)
     var material := StandardMaterial3D.new()
     material.albedo_color = Color(0.82, 0.84, 0.82)
     material.albedo_texture = load("res://assets/textures/Rock030.jpg")
     _apply_pbr_maps(material, "Rock030")
     material.roughness = 0.98
     rock.material_override = material
-    (parent if parent != null else self).add_child(rock)
+    target_parent.add_child(rock)
 
 func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
     var patch := Node3D.new()
@@ -684,6 +705,28 @@ func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
     (parent if parent != null else self).add_child(patch)
 
 func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
+    var target_parent := parent if parent != null else self
+    var rng := RandomNumberGenerator.new()
+    rng.seed = int(hash("EldoriaBush:%0.3f:%0.3f" % [pos.x, pos.z]))
+    var world_x := pos.x + (parent.global_position.x if parent != null else 0.0)
+    var world_z := pos.z + (parent.global_position.z if parent != null else 0.0)
+    var choices := ["res://assets/nature/Bush_1.glb", "res://assets/nature/Bush_2.glb", "res://assets/nature/BushBerries_1.glb", "res://assets/nature/BushBerries_2.glb"]
+    if _biome_at(world_x, world_z) == "Neve":
+        choices = ["res://assets/nature/Bush_Snow_1.glb"]
+    var path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+    if packed != null:
+        var model := packed.instantiate() as Node3D
+        if model != null:
+            var bounds := _scene_mesh_bounds(model, model)
+            var horizontal_size := maxf(bounds.size.x, bounds.size.z)
+            if bounds.size.y > 0.05 and horizontal_size > 0.05:
+                var scale_factor := clampf(minf(1.25 / bounds.size.y, 1.6 / horizontal_size), 0.005, 8.0)
+                model.scale = Vector3.ONE * scale_factor
+                model.position = -bounds.position * scale_factor + pos
+                model.rotation.y = rng.randf_range(0.0, TAU)
+                target_parent.add_child(model)
+                return
     var bush := Node3D.new()
     bush.position = pos
     bush.scale = Vector3.ONE * 0.52
@@ -699,7 +742,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
         leaf.position = Vector3(cos(float(j) * TAU / 4.0) * 0.28, 0.35 + float(j % 2) * 0.12, sin(float(j) * TAU / 4.0) * 0.28)
         leaf.material_override = mat
         bush.add_child(leaf)
-    (parent if parent != null else self).add_child(bush)
+    target_parent.add_child(bush)
 
 func _create_player() -> void:
     hero = PlayerScript.new()
@@ -840,6 +883,7 @@ func _create_camera() -> void:
     camera.look_at(Vector3(0.0, 0.7, 0.0), Vector3.UP)
 
 func _create_hud() -> void:
+    hud_font = load("res://assets/ui/EldoriaUI.ttf") as Font if ResourceLoader.exists("res://assets/ui/EldoriaUI.ttf") else null
     var layer := CanvasLayer.new()
     layer.layer = 5
     add_child(layer)
@@ -848,7 +892,7 @@ func _create_hud() -> void:
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
     panel.custom_minimum_size = Vector2(286.0, 198.0)
-    panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
+    panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
     layer.add_child(panel)
     var info := VBoxContainer.new()
     info.add_theme_constant_override("separation", 5)
@@ -937,6 +981,7 @@ func _create_hud() -> void:
     attack_button.add_theme_stylebox_override("pressed", _make_ui_style(Color(0.30, 0.07, 0.06, 1.0), Color(1.0, 0.83, 0.62, 1.0), 18, 2))
     attack_button.add_theme_stylebox_override("focus", _make_ui_style(Color(0.48, 0.12, 0.10, 0.96), Color(0.96, 0.58, 0.34, 0.95), 18, 2))
     attack_button.focus_mode = Control.FOCUS_NONE
+    _style_hud_button(attack_button)
     attack_button.button_down.connect(_on_attack_button_down)
     attack_button.button_up.connect(_on_attack_button_up)
     layer.add_child(attack_button)
@@ -955,6 +1000,7 @@ func _create_hud() -> void:
     interact_button.add_theme_stylebox_override("hover", _make_ui_style(Color(0.14, 0.38, 0.28, 1.0), Color(0.72, 0.94, 0.72, 1.0), 14, 2))
     interact_button.add_theme_stylebox_override("pressed", _make_ui_style(Color(0.06, 0.18, 0.14, 1.0), Color(0.72, 0.94, 0.72, 1.0), 14, 2))
     interact_button.focus_mode = Control.FOCUS_NONE
+    _style_hud_button(interact_button)
     interact_button.visible = false
     interact_button.pressed.connect(_on_interact_pressed)
     layer.add_child(interact_button)
@@ -969,6 +1015,7 @@ func _create_hud() -> void:
     dodge_button.custom_minimum_size = Vector2(166.0, 58.0)
     dodge_button.add_theme_font_size_override("font_size", 14)
     dodge_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.30, 0.34, 0.95), Color(0.55, 0.82, 0.84, 0.9), 14, 2))
+    _style_hud_button(dodge_button)
     dodge_button.pressed.connect(_on_dodge_pressed)
     layer.add_child(dodge_button)
 
@@ -978,6 +1025,7 @@ func _create_hud() -> void:
     inventory_button.custom_minimum_size = Vector2(132.0, 48.0)
     inventory_button.add_theme_font_size_override("font_size", 15)
     inventory_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.25, 0.32, 0.94), Color(0.58, 0.78, 0.82, 0.9), 12, 2))
+    _style_hud_button(inventory_button)
     inventory_button.pressed.connect(_toggle_inventory)
     layer.add_child(inventory_button)
 
@@ -991,7 +1039,7 @@ func _create_hud() -> void:
     inventory_panel.offset_top = -285.0
     inventory_panel.offset_bottom = 285.0
     inventory_panel.visible = false
-    inventory_panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
+    inventory_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
     layer.add_child(inventory_panel)
     var inventory_scroll := ScrollContainer.new()
     inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1055,6 +1103,9 @@ func _create_hud() -> void:
     close_inventory.text = "FECHAR"
     close_inventory.pressed.connect(_close_inventory)
     inventory_box.add_child(close_inventory)
+    for inventory_child in inventory_box.get_children():
+        if inventory_child is Button:
+            _style_hud_button(inventory_child as Button)
     _on_inventory_changed(hero.inventory)
 
     fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 180.0), Color(0.62, 0.19, 0.10))
@@ -1085,7 +1136,7 @@ func _create_hud() -> void:
     dialogue_panel.offset_top = -100.0
     dialogue_panel.offset_bottom = 100.0
     dialogue_panel.visible = false
-    dialogue_panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.96), Color(0.65, 0.74, 0.72, 0.85), 16, 2))
+    dialogue_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.96), Color(0.65, 0.74, 0.72, 0.85), 16, 2))
     layer.add_child(dialogue_panel)
     var dialogue_box := VBoxContainer.new()
     dialogue_panel.add_child(dialogue_box)
@@ -1104,6 +1155,8 @@ func _create_hud() -> void:
     close_dialogue.text = "FECHAR"
     close_dialogue.pressed.connect(_close_dialogue)
     dialogue_box.add_child(close_dialogue)
+    _style_hud_button(close_dialogue)
+    _apply_hud_font_recursive(layer)
 
 
 func _create_skill_button(layer: CanvasLayer, caption: String, offset: Vector2, color: Color) -> Button:
@@ -1119,6 +1172,7 @@ func _create_skill_button(layer: CanvasLayer, caption: String, offset: Vector2, 
     button.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
     button.add_theme_stylebox_override("normal", _make_ui_style(Color(color.r, color.g, color.b, 0.94), Color(0.82, 0.78, 0.65, 0.85), 12, 2))
     button.add_theme_stylebox_override("pressed", _make_ui_style(color.darkened(0.35), Color.WHITE, 12, 2))
+    _style_hud_button(button)
     button.focus_mode = Control.FOCUS_NONE
     layer.add_child(button)
     return button
@@ -1175,6 +1229,55 @@ func _make_ui_style(background: Color, border: Color, corner_radius: int, border
     style.content_margin_top = 7.0
     style.content_margin_bottom = 7.0
     return style
+
+func _make_ui_panel_style(background: Color, border: Color, corner_radius: int, border_width: int) -> StyleBox:
+    var texture := load("res://assets/ui/panel.png") as Texture2D if ResourceLoader.exists("res://assets/ui/panel.png") else null
+    if texture == null:
+        return _make_ui_style(background, border, corner_radius, border_width)
+    var style := StyleBoxTexture.new()
+    style.texture = texture
+    style.texture_margin_left = 18.0
+    style.texture_margin_right = 18.0
+    style.texture_margin_top = 18.0
+    style.texture_margin_bottom = 18.0
+    style.content_margin_left = 18.0
+    style.content_margin_right = 18.0
+    style.content_margin_top = 14.0
+    style.content_margin_bottom = 14.0
+    return style
+
+func _make_ui_button_texture_style(pressed: bool = false) -> StyleBox:
+    var path := "res://assets/ui/button_pressed.png" if pressed else "res://assets/ui/button.png"
+    var texture := load(path) as Texture2D if ResourceLoader.exists(path) else null
+    if texture == null:
+        return _make_ui_style(Color(0.12, 0.20, 0.24, 0.96), Color(0.78, 0.65, 0.38, 0.95), 12, 2)
+    var style := StyleBoxTexture.new()
+    style.texture = texture
+    style.texture_margin_left = 12.0
+    style.texture_margin_right = 12.0
+    style.texture_margin_top = 12.0
+    style.texture_margin_bottom = 12.0
+    style.content_margin_left = 12.0
+    style.content_margin_right = 12.0
+    style.content_margin_top = 8.0
+    style.content_margin_bottom = 8.0
+    return style
+
+func _style_hud_button(button: Button) -> void:
+    button.add_theme_stylebox_override("normal", _make_ui_button_texture_style(false))
+    button.add_theme_stylebox_override("hover", _make_ui_button_texture_style(false))
+    button.add_theme_stylebox_override("pressed", _make_ui_button_texture_style(true))
+    button.add_theme_stylebox_override("focus", _make_ui_button_texture_style(false))
+    button.add_theme_color_override("font_color", Color(1.0, 0.94, 0.79))
+    button.add_theme_color_override("font_hover_color", Color(1.0, 0.99, 0.88))
+    button.add_theme_color_override("font_pressed_color", Color(0.95, 0.84, 0.63))
+    button.add_theme_color_override("font_disabled_color", Color(0.55, 0.55, 0.52, 0.72))
+
+func _apply_hud_font_recursive(node: Node) -> void:
+    if hud_font != null and node is Control:
+        (node as Control).add_theme_font_override("font", hud_font)
+    for child in node.get_children():
+        _apply_hud_font_recursive(child)
 
 func _update_interaction_prompt() -> void:
     nearby_npc = null
