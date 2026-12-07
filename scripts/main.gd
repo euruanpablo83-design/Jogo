@@ -158,6 +158,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     var terrain_material := StandardMaterial3D.new()
     terrain_material.vertex_color_use_as_albedo = true
     terrain_material.albedo_texture = load("res://assets/textures/Grass001.jpg")
+    _apply_pbr_maps(terrain_material, "Grass001")
     terrain_material.uv1_scale = Vector3.ONE
     terrain_material.roughness = 1.0
     terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -278,6 +279,7 @@ func _create_dirt_path(parent: Node3D) -> void:
     path_mesh.mesh = tool.commit()
     var path_material := StandardMaterial3D.new()
     path_material.albedo_texture = load("res://assets/textures/Ground037.jpg")
+    _apply_pbr_maps(path_material, "Ground037")
     path_material.uv1_scale = Vector3(1.0, 1.0, 1.0)
     path_material.roughness = 1.0
     path_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -296,6 +298,17 @@ func _biome_at(x: float, z: float) -> String:
     if z > 105.0:
         return "Planícies"
     return "Floresta"
+
+func _apply_pbr_maps(material: StandardMaterial3D, material_name: String) -> void:
+    var normal_path := "res://assets/textures/" + material_name + "_normal.jpg"
+    var roughness_path := "res://assets/textures/" + material_name + "_roughness.jpg"
+    var normal_map := load(normal_path) as Texture2D
+    var roughness_map := load(roughness_path) as Texture2D
+    if normal_map != null:
+        material.normal_enabled = true
+        material.normal_texture = normal_map
+    if roughness_map != null:
+        material.roughness_texture = roughness_map
 
 func _terrain_color(x: float, z: float) -> Color:
     var broad := sin(x * 0.19) * cos(z * 0.17)
@@ -647,6 +660,7 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     var material := StandardMaterial3D.new()
     material.albedo_color = Color(0.82, 0.84, 0.82)
     material.albedo_texture = load("res://assets/textures/Rock030.jpg")
+    _apply_pbr_maps(material, "Rock030")
     material.roughness = 0.98
     rock.material_override = material
     (parent if parent != null else self).add_child(rock)
