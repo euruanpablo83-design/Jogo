@@ -3,11 +3,20 @@ class_name EldoriaPlayer
 
 signal health_changed(current: int, maximum: int)
 signal experience_changed(current: int, needed: int, level: int)
+signal mana_changed(current: int, maximum: int)
+signal spell_message(message: String)
 
 @export var move_speed: float = 5.5
 @export var max_health: int = 120
 @export var attack_damage: int = 25
 @export var attack_range: float = 2.8
+@export var max_mana: int = 100
+
+var mana: float = 100.0
+var fireball_cooldown: float = 0.0
+var blast_cooldown: float = 0.0
+var blink_cooldown: float = 0.0
+var mana_regen_timer: float = 0.0
 
 var health: int = 112
 var experience: int = 50
@@ -39,11 +48,20 @@ func _ready() -> void:
     _build_character()
     health_changed.emit(health, max_health)
     experience_changed.emit(experience, level * 100, level)
+    mana_changed.emit(int(mana), max_mana)
 
 func _physics_process(delta: float) -> void:
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     invulnerability = maxf(0.0, invulnerability - delta)
     anim_time += delta
+    fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
+    blast_cooldown = maxf(0.0, blast_cooldown - delta)
+    blink_cooldown = maxf(0.0, blink_cooldown - delta)
+    mana_regen_timer += delta
+    if mana_regen_timer >= 0.5 and mana < max_mana:
+        mana_regen_timer = 0.0
+        mana = minf(float(max_mana), mana + 2.0)
+        mana_changed.emit(int(mana), max_mana)
 
     var keyboard := Vector2(Input.get_action_strength("move_right") - Input.get_action_strength("move_left"), Input.get_action_strength("move_down") - Input.get_action_strength("move_up"))
     var input_vector := move_input
@@ -157,6 +175,74 @@ func _resolve_attack_hit() -> void:
         elif combo_step == 3:
             combo_bonus = 11
         best_target.take_damage(attack_damage + combo_bonus, global_position)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if not (event is InputEventKey) or not event.pressed or event.echo:
+        return
+    match event.keycode:
+        KEY_Q:
+            cast_fireball()
+        KEY_E:
+            cast_arcane_blast()
+        KEY_R:
+            cast_blink()
+
+func _spend_mana(cost: int) -> bool:
+    if mana < float(cost):
+        spell_message.emit("Mana insuficiente")
+        return false
+    mana -= float(cost)
+    mana_changed.emit(int(mana), max_mana)
+    return true
+
+func cast_fireball() -> void:
+    if fireball_cooldown > 0.0 or not _spend_mana(18):
+        return
+    fireball_cooldown = 2.2
+    var projectile_script = preload("res://scripts/magic_projectile.gd")
+    var projectile = Node3D.new()
+    projectile.set_script(projectile_script)
+    var forward := -global_transform.basis.z
+    forward.y = 0.0
+    forward = forward.normalized()
+    projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0) + forward * 1.0
+    get_tree().current_scene.add_child(projectile)
+    projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0) + forward * 1.0
+    projectile.configure(forward, 34 + level * 2)
+    spell_message.emit("Bola de fogo lançada!")
+
+func cast_arcane_blast() -> void:
+    if blast_cooldown > 0.0 or not _spend_mana(35):
+        return
+    blast_cooldown = 7.0
+    var hit_count := 0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if not is_instance_valid(enemy) or enemy.get("defeated") or not enemy.has_method("take_damage"):
+            continue
+        var distance := global_position.distance_to(enemy.global_position)
+        if distance <= 5.2:
+            enemy.take_damage(42 + level * 3, global_position)
+            hit_count += 1
+    spell_message.emit("Explosão arcana: %d alvo(s)" % hit_count)
+
+func cast_blink() -> void:
+    if blink_cooldown > 0.0 or not _spend_mana(25):
+        return
+    blink_cooldown = 5.0
+    var forward := -global_transform.basis.z
+    forward.y = 0.0
+    forward = forward.normalized()
+    var destination := global_position + forward * 5.0
+    var space := get_world_3d().direct_space_state
+    var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.8, destination + Vector3.UP * 0.8)
+    query.exclude = [get_rid()]
+    var hit := space.intersect_ray(query)
+    if not hit.is_empty():
+        destination = global_position + forward * maxf(0.0, float(global_position.distance_to(hit.position)) - 1.0)
+    global_position = destination
+    invulnerability = maxf(invulnerability, 0.65)
+    spell_message.emit("Teleporte!")
 
 func _finish_attack_animation() -> void:
     if is_instance_valid(sword_pivot):
