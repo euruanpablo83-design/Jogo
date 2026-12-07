@@ -917,8 +917,8 @@ func _create_hud() -> void:
     inventory_panel.anchor_bottom = 0.5
     inventory_panel.offset_left = -205.0
     inventory_panel.offset_right = 205.0
-    inventory_panel.offset_top = -235.0
-    inventory_panel.offset_bottom = 235.0
+    inventory_panel.offset_top = -285.0
+    inventory_panel.offset_bottom = 285.0
     inventory_panel.visible = false
     inventory_panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
     layer.add_child(inventory_panel)
@@ -947,6 +947,27 @@ func _create_hud() -> void:
     craft_sword.text = "CRIAR ESPADA REFORÇADA  (4 MADEIRAS + 5 FERROS)"
     craft_sword.pressed.connect(_on_craft_sword)
     inventory_box.add_child(craft_sword)
+
+    var craft_armor := Button.new()
+    craft_armor.text = "CRIAR ARMADURA DE FERRO  (3 MADEIRAS + 8 FERROS)"
+    craft_armor.pressed.connect(_on_craft_armor)
+    inventory_box.add_child(craft_armor)
+    var equip_sword := Button.new()
+    equip_sword.text = "EQUIPAR ESPADA REFORÇADA"
+    equip_sword.pressed.connect(_on_equip_sword)
+    inventory_box.add_child(equip_sword)
+    var equip_armor := Button.new()
+    equip_armor.text = "EQUIPAR ARMADURA DE FERRO"
+    equip_armor.pressed.connect(_on_equip_armor)
+    inventory_box.add_child(equip_armor)
+    var save_button := Button.new()
+    save_button.text = "SALVAR JOGO"
+    save_button.pressed.connect(_on_save_game)
+    inventory_box.add_child(save_button)
+    var load_button := Button.new()
+    load_button.text = "CARREGAR JOGO"
+    load_button.pressed.connect(_on_load_game)
+    inventory_box.add_child(load_button)
     var use_health := Button.new()
     use_health.text = "USAR POÇÃO DE VIDA"
     use_health.pressed.connect(_on_use_health)
@@ -1093,6 +1114,27 @@ func _update_interaction_prompt() -> void:
         interact_button.visible = (is_instance_valid(nearby_npc) or is_instance_valid(nearby_chest)) and not dialogue_panel.visible
 
 
+
+
+func _on_craft_armor() -> void:
+    if is_instance_valid(hero):
+        hero.craft_item("iron_armor")
+
+func _on_equip_sword() -> void:
+    if is_instance_valid(hero):
+        hero.equip_item("Espada Reforçada")
+
+func _on_equip_armor() -> void:
+    if is_instance_valid(hero):
+        hero.equip_item("Armadura de Ferro")
+
+func _on_save_game() -> void:
+    if is_instance_valid(hero):
+        hero.save_game()
+
+func _on_load_game() -> void:
+    if is_instance_valid(hero):
+        hero.load_game()
 
 func _on_craft_health() -> void:
     if is_instance_valid(hero):
