@@ -634,7 +634,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
 func _create_player() -> void:
     hero = PlayerScript.new()
     hero.name = "Player"
-    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0), 0.0)
+    hero.position = Vector3(0.0, _terrain_mesh_height(0.0, 0.0) + 0.04, 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
     add_child(hero)
