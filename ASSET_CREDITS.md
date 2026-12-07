@@ -42,3 +42,15 @@ Os modelos são usados como conteúdo do jogo, não como pacote independente de 
 - O pacote KayKit Adventurers inclui personagens rigados e animações integradas ao esqueleto, como Idle, Walking, Running, ataques corpo a corpo, bloqueio, pulo, dano e morte.
 - Origem e licença: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 — CC0 1.0 Universal.
 - O jogo seleciona os clipes disponíveis no próprio GLB pelo nome real, sem presumir que todos os modelos tenham os mesmos nomes de animação.
+
+## Interface gráfica — Kenney UI Pack
+- Arquivos incorporados em `assets/ui/`: painel, botões e fonte TTF extraídos do pacote.
+- Origem: https://kenney.nl/assets/ui-pack
+- Licença: Creative Commons CC0 1.0 Universal. Espelho com SHA-256 verificado durante a compilação: https://github.com/bill2432/kenney-2d-mirror (manifesto do pacote `ui-pack.zip`).
+- Atribuição não obrigatória; crédito mantido por transparência.
+
+## Vegetação e rochas — Quaternius Ultimate Nature Pack
+- Arquivos: `assets/nature/*.glb`, incluindo árvores comuns, bétulas, pinheiros, palmeiras, variantes de neve/outono, arbustos, flores, plantas e rochas.
+- Origem: https://quaternius.com/packs/ultimatenature.html
+- Licença: CC0 1.0. Modelos GLB servidos pelo espelho https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb/nature_pack.
+- Os modelos são selecionados por bioma e escalados automaticamente para manter o encaixe com o terreno.
