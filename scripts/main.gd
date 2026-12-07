@@ -6,6 +6,7 @@ const JoystickScript = preload("res://scripts/virtual_joystick.gd")
 const WildlifeScript = preload("res://scripts/wildlife.gd")
 const NPCScript = preload("res://scripts/npc.gd")
 const ChestScript = preload("res://scripts/treasure_chest.gd")
+const MinimapScript = preload("res://scripts/minimap.gd")
 
 var hero: EldoriaPlayer
 var camera: Camera3D
@@ -22,6 +23,7 @@ var fireball_button: Button
 var blast_button: Button
 var blink_button: Button
 var dodge_button: Button
+var minimap: Control
 var attack_button: Button
 var attack_held: bool = false
 var message_label: Label
@@ -1041,12 +1043,23 @@ func _create_hud() -> void:
     inventory_box.add_child(close_inventory)
     _on_inventory_changed(hero.inventory)
 
-    fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 88.0), Color(0.62, 0.19, 0.10))
+    fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 180.0), Color(0.62, 0.19, 0.10))
     fireball_button.pressed.connect(_on_fireball_pressed)
-    blast_button = _create_skill_button(layer, "E\nEXPLOSÃO", Vector2(-104.0, 158.0), Color(0.25, 0.20, 0.62))
+    blast_button = _create_skill_button(layer, "E\nEXPLOSÃO", Vector2(-104.0, 250.0), Color(0.25, 0.20, 0.62))
     blast_button.pressed.connect(_on_blast_pressed)
-    blink_button = _create_skill_button(layer, "R\nPULO", Vector2(-104.0, 228.0), Color(0.12, 0.39, 0.48))
+    blink_button = _create_skill_button(layer, "R\nPULO", Vector2(-104.0, 320.0), Color(0.12, 0.39, 0.48))
     blink_button.pressed.connect(_on_blink_pressed)
+
+    minimap = MinimapScript.new()
+    minimap.name = "TacticalMinimap"
+    minimap.anchor_left = 1.0
+    minimap.anchor_right = 1.0
+    minimap.anchor_top = 0.0
+    minimap.anchor_bottom = 0.0
+    minimap.position = Vector2(-164.0, 18.0)
+    minimap.world = self
+    minimap.player = hero
+    layer.add_child(minimap)
 
     dialogue_panel = PanelContainer.new()
     dialogue_panel.anchor_left = 0.5
