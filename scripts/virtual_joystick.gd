@@ -15,7 +15,9 @@ var mouse_active: bool = false
 func _ready() -> void:
     custom_minimum_size = Vector2(176.0, 176.0)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
-    queue_redraw()func _input(event: InputEvent) -> void:
+    queue_redraw()
+
+func _input(event: InputEvent) -> void:
     # Captura diretamente os eventos da tela e converte coordenadas do viewport
     # para coordenadas locais do controle. Isso evita falhas de toque no Android.
     var inverse := get_global_transform_with_canvas().affine_inverse()

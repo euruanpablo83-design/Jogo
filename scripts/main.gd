@@ -25,8 +25,8 @@ var camera_yaw: float = 0.785
 var camera_pitch: float = 0.95
 var camera_distance: float = 13.5
 const CHUNK_SIZE: float = 32.0
-const LOAD_RADIUS: int = 0
-const UNLOAD_RADIUS: int = 1
+const LOAD_RADIUS: int = 1
+const UNLOAD_RADIUS: int = 2
 var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
@@ -37,24 +37,15 @@ const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
-    # Mostrar camera e interface imediatamente; gerar o mundo em etapas
-    # para evitar que o Android fique preso numa tela preta durante a carga.
     _create_environment()
     _create_player()
+    _update_chunks(true)
+    spawn_rng.randomize()
+    _spawn_enemies()
+    _spawn_village_npcs()
     _create_camera()
     _create_hud()
     _refresh_hud()
-    spawn_rng.randomize()
-    call_deferred("_initialize_world")
-
-func _initialize_world() -> void:
-    var center := Vector2i.ZERO
-    for x in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-        for z in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-            _generate_chunk(center + Vector2i(x, z))
-            await get_tree().process_frame
-    _spawn_enemies()
-    _spawn_village_npcs()
 
 func _process(delta: float) -> void:
     if hostile_respawn_timer >= 0.0:
@@ -185,7 +176,7 @@ func _generate_chunk(coord: Vector2i) -> void:
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
-    for i in range(12):
+    for i in range(22):
         var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
         local.y = _terrain_height(chunk.position.x + local.x, chunk.position.z + local.z)
         if local.length() < 4.0 and coord == Vector2i.ZERO:
@@ -210,7 +201,7 @@ func _generate_chunk(coord: Vector2i) -> void:
         var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
         ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
         _create_ruin(ruin_pos, chunk, rng)
-    for i in range(8):
+    for i in range(30):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
         _create_grass_patch(grass_pos, chunk)
@@ -418,9 +409,9 @@ func _create_environment() -> void:
     environment.tonemap_white = 5.0
     environment.ssr_enabled = false
     environment.sdfgi_enabled = false
-    environment.glow_enabled = false
+    environment.glow_enabled = true
     environment.glow_intensity = 0.18
-    environment.fog_enabled = false
+    environment.fog_enabled = true
     environment.fog_light_color = Color(0.56, 0.66, 0.58)
     environment.fog_density = 0.006
     environment.fog_sky_affect = 0.35
@@ -430,7 +421,7 @@ func _create_environment() -> void:
     sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
     sun.light_energy = 1.35
     sun.light_color = Color(1.0, 0.91, 0.77)
-    sun.shadow_enabled = false
+    sun.shadow_enabled = true
     sun.directional_shadow_max_distance = 48.0
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
     sun.shadow_bias = 0.035
@@ -650,7 +641,7 @@ func _spawn_enemy_camps() -> void:
     # Tres acampamentos separados; cada um contem um pequeno grupo de inimigos.
     var camp_sizes := [2, 3, 2]
     for camp_index in range(camp_sizes.size()):
-        var center := _random_spawn_position(8.0, 13.0)
+        var center := _random_spawn_position(24.0, 38.0)
         for member_index in range(camp_sizes[camp_index]):
             var angle := spawn_rng.randf_range(0.0, TAU)
             var spread := spawn_rng.randf_range(1.8, 4.0)
