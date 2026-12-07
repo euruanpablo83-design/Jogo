@@ -13,6 +13,11 @@ var health_bar: ProgressBar
 var level_label: Label
 var xp_label: Label
 var xp_bar: ProgressBar
+var mana_label: Label
+var mana_bar: ProgressBar
+var fireball_button: Button
+var blast_button: Button
+var blink_button: Button
 var attack_button: Button
 var attack_held: bool = false
 var message_label: Label
@@ -67,6 +72,7 @@ func _process(delta: float) -> void:
             hero.move_input = move_joystick.value
         if is_instance_valid(attack_button):
             attack_button.modulate = Color.WHITE if hero.attack_cooldown <= 0.0 else Color(0.68, 0.74, 0.80, 0.88)
+        _refresh_skill_buttons()
         if attack_held and hero.attack_cooldown <= 0.0 and not hero.attacking:
             hero.attack()
         hero.camera_yaw = camera_yaw
@@ -628,6 +634,8 @@ func _create_player() -> void:
     hero.position = Vector3(0.0, _terrain_mesh_height(0.0, 0.0) + 0.04, 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
+    hero.mana_changed.connect(_on_mana_changed)
+    hero.spell_message.connect(_on_spell_message)
     add_child(hero)
 
 func _spawn_enemies() -> void:
@@ -742,7 +750,7 @@ func _create_hud() -> void:
     # Painel de status compacto, com barras legiveis em telas pequenas.
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
-    panel.custom_minimum_size = Vector2(286.0, 142.0)
+    panel.custom_minimum_size = Vector2(286.0, 178.0)
     panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
     layer.add_child(panel)
     var info := VBoxContainer.new()
@@ -765,6 +773,17 @@ func _create_hud() -> void:
     health_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 5, 0))
     health_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.78, 0.20, 0.18, 1.0), Color(0.0, 0.0, 0.0, 0.0), 5, 0))
     info.add_child(health_bar)
+
+    mana_label = Label.new()
+    mana_label.add_theme_font_size_override("font_size", 13)
+    mana_label.add_theme_color_override("font_color", Color(0.63, 0.78, 1.0))
+    info.add_child(mana_label)
+    mana_bar = ProgressBar.new()
+    mana_bar.custom_minimum_size = Vector2(250.0, 8.0)
+    mana_bar.show_percentage = false
+    mana_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
+    mana_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.24, 0.43, 0.92, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
+    info.add_child(mana_bar)
 
     level_label = Label.new()
     level_label.add_theme_font_size_override("font_size", 15)
@@ -838,6 +857,13 @@ func _create_hud() -> void:
     interact_button.pressed.connect(_on_interact_pressed)
     layer.add_child(interact_button)
 
+    fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 88.0), Color(0.62, 0.19, 0.10))
+    fireball_button.pressed.connect(func(): if is_instance_valid(hero): hero.cast_fireball())
+    blast_button = _create_skill_button(layer, "E\nEXPLOSÃO", Vector2(-104.0, 158.0), Color(0.25, 0.20, 0.62))
+    blast_button.pressed.connect(func(): if is_instance_valid(hero): hero.cast_arcane_blast())
+    blink_button = _create_skill_button(layer, "R\nPULO", Vector2(-104.0, 228.0), Color(0.12, 0.39, 0.48))
+    blink_button.pressed.connect(func(): if is_instance_valid(hero): hero.cast_blink())
+
     dialogue_panel = PanelContainer.new()
     dialogue_panel.anchor_left = 0.5
     dialogue_panel.anchor_right = 0.5
@@ -867,6 +893,48 @@ func _create_hud() -> void:
     close_dialogue.text = "FECHAR"
     close_dialogue.pressed.connect(func(): dialogue_panel.visible = false)
     dialogue_box.add_child(close_dialogue)
+
+
+func _create_skill_button(layer: CanvasLayer, caption: String, offset: Vector2, color: Color) -> Button:
+    var button := Button.new()
+    button.text = caption
+    button.anchor_left = 1.0
+    button.anchor_right = 1.0
+    button.anchor_top = 0.0
+    button.anchor_bottom = 0.0
+    button.position = offset
+    button.custom_minimum_size = Vector2(86.0, 60.0)
+    button.add_theme_font_size_override("font_size", 13)
+    button.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+    button.add_theme_stylebox_override("normal", _make_ui_style(Color(color.r, color.g, color.b, 0.94), Color(0.82, 0.78, 0.65, 0.85), 12, 2))
+    button.add_theme_stylebox_override("pressed", _make_ui_style(color.darkened(0.35), Color.WHITE, 12, 2))
+    button.focus_mode = Control.FOCUS_NONE
+    layer.add_child(button)
+    return button
+
+func _refresh_skill_buttons() -> void:
+    if not is_instance_valid(hero):
+        return
+    if is_instance_valid(fireball_button):
+        fireball_button.disabled = hero.fireball_cooldown > 0.0 or hero.mana < 18.0
+        fireball_button.text = "Q\\n%.1fs" % hero.fireball_cooldown if hero.fireball_cooldown > 0.0 else "Q\\nFOGO"
+    if is_instance_valid(blast_button):
+        blast_button.disabled = hero.blast_cooldown > 0.0 or hero.mana < 35.0
+        blast_button.text = "E\\n%.1fs" % hero.blast_cooldown if hero.blast_cooldown > 0.0 else "E\\nEXPLOSÃO"
+    if is_instance_valid(blink_button):
+        blink_button.disabled = hero.blink_cooldown > 0.0 or hero.mana < 25.0
+        blink_button.text = "R\\n%.1fs" % hero.blink_cooldown if hero.blink_cooldown > 0.0 else "R\\nPULO"
+
+func _on_mana_changed(current: int, maximum: int) -> void:
+    if is_instance_valid(mana_label):
+        mana_label.text = "MANA  %d / %d" % [current, maximum]
+    if is_instance_valid(mana_bar):
+        mana_bar.max_value = maximum
+        mana_bar.value = current
+
+func _on_spell_message(message: String) -> void:
+    if is_instance_valid(message_label):
+        message_label.text = message
 
 func _make_ui_style(background: Color, border: Color, corner_radius: int, border_width: int) -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
@@ -932,6 +1000,7 @@ func _on_experience_changed(current: int, needed: int, current_level: int) -> vo
 func _refresh_hud() -> void:
     _on_health_changed(hero.health, hero.max_health)
     _on_experience_changed(hero.experience, hero.level * 100, hero.level)
+    _on_mana_changed(int(hero.mana), hero.max_mana)
 
 func _scene_mesh_bounds(node: Node, root: Node3D) -> AABB:
     var combined := AABB()
