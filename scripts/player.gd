@@ -35,6 +35,7 @@ func _ready() -> void:
     floor_max_angle = deg_to_rad(55.0)
     health = max_health - 8
     add_to_group("player")
+    visible = true
     _build_character()
     health_changed.emit(health, max_health)
     experience_changed.emit(experience, level * 100, level)
@@ -204,9 +205,12 @@ func _make_limb(parent: Node3D, offset: Vector3, dimensions: Vector3, material: 
 func _build_character() -> void:
     body_visual = Node3D.new()
     body_visual.name = "AnimatedBody"
+    body_visual.visible = true
+    body_visual.position = Vector3(0.0, 0.08, 0.0)
+    body_visual.scale = Vector3.ONE
     add_child(body_visual)
 
-    var imported_path := "res://assets/npcs/Knight.glb"
+    var imported_path := ""
     if ResourceLoader.exists(imported_path):
         var imported_scene := load(imported_path) as PackedScene
         if imported_scene != null:
