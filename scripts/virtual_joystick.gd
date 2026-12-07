@@ -14,35 +14,40 @@ var mouse_active: bool = false
 
 func _ready() -> void:
     custom_minimum_size = Vector2(176.0, 176.0)
-    mouse_filter = Control.MOUSE_FILTER_STOP
-    queue_redraw()
-
-func _gui_input(event: InputEvent) -> void:
-    var center := size * 0.5
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+    queue_redraw()func _input(event: InputEvent) -> void:
+    # Captura diretamente os eventos da tela e converte coordenadas do viewport
+    # para coordenadas locais do controle. Isso evita falhas de toque no Android.
+    var inverse := get_global_transform_with_canvas().affine_inverse()
     if event is InputEventScreenTouch:
-        if event.pressed and active_index == -1:
+        var local_position: Vector2 = inverse * event.position
+        if event.pressed and active_index == -1 and Rect2(Vector2.ZERO, size).has_point(local_position):
             active_index = event.index
-            _update_value(event.position - center)
-            accept_event()
+            _update_value(local_position - size * 0.5)
+            get_viewport().set_input_as_handled()
         elif not event.pressed and event.index == active_index:
             active_index = -1
             _set_value(Vector2.ZERO)
-            accept_event()
+            get_viewport().set_input_as_handled()
     elif event is InputEventScreenDrag and event.index == active_index:
-        _update_value(event.position - center)
-        accept_event()
+        var local_position: Vector2 = inverse * event.position
+        _update_value(local_position - size * 0.5)
+        get_viewport().set_input_as_handled()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-        if event.pressed and active_index == -1 and not mouse_active:
+        var local_position: Vector2 = inverse * event.position
+        if event.pressed and active_index == -1 and not mouse_active and Rect2(Vector2.ZERO, size).has_point(local_position):
             mouse_active = true
-            _update_value(event.position - center)
-            accept_event()
+            _update_value(local_position - size * 0.5)
+            get_viewport().set_input_as_handled()
         elif not event.pressed and mouse_active:
             mouse_active = false
             _set_value(Vector2.ZERO)
-            accept_event()
+            get_viewport().set_input_as_handled()
     elif event is InputEventMouseMotion and mouse_active:
-        _update_value(event.position - center)
-        accept_event()
+        var local_position: Vector2 = inverse * event.position
+        _update_value(local_position - size * 0.5)
+        get_viewport().set_input_as_handled()
+)
 
 func _update_value(offset: Vector2) -> void:
     var active_radius := minf(radius, minf(size.x, size.y) * 0.40)
