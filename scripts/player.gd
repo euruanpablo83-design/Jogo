@@ -16,6 +16,7 @@ var attack_cooldown: float = 0.0
 var invulnerability: float = 0.0
 var anim_time: float = 0.0
 var attacking: bool = false
+var combo_step: int = 0
 var move_input: Vector2 = Vector2.ZERO
 var camera_yaw: float = 0.0
 var body_visual: Node3D
@@ -109,40 +110,54 @@ func _animate_locomotion(delta: float, speed: float) -> void:
 func attack() -> void:
     if attack_cooldown > 0.0 or attacking:
         return
-    attack_cooldown = 0.62
+    attack_cooldown = 0.58
     attacking = true
-    if is_instance_valid(hero_animation_player) and _play_hero_animation("attack", false):
-        pass
-    elif is_instance_valid(sword_pivot):
-        var windup := create_tween()
-        windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 1.05), 0.12)
-        windup.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, -1.35), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-        windup.tween_callback(_finish_attack_animation).set_delay(0.12)
-    else:
-        var reset_attack := create_tween()
-        reset_attack.tween_interval(0.38)
-        reset_attack.tween_callback(func(): attacking = false)
+    combo_step = (combo_step % 3) + 1
 
-    # A espada atinge uma area frontal ampla, sem depender da altura do pivot.
+    if is_instance_valid(hero_animation_player):
+        _play_hero_animation("attack", false)
+    if is_instance_valid(sword_pivot):
+        var swing := create_tween()
+        swing.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 0.95), 0.10)
+        swing.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, -1.45), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+    # Pequena preparacao antes do impacto: o jogador sente o tempo do golpe.
+    var strike := create_tween()
+    strike.tween_interval(0.16)
+    strike.tween_callback(_resolve_attack_hit)
+    strike.tween_interval(0.22)
+    strike.tween_callback(_finish_attack_animation)
+
+func _resolve_attack_hit() -> void:
     var forward := -global_transform.basis.z
     forward.y = 0.0
     forward = forward.normalized()
+    var best_target: Node3D = null
+    var best_distance := 3.35
     for enemy in get_tree().get_nodes_in_group("enemies"):
-        if not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
+        if not is_instance_valid(enemy) or not enemy.has_method("take_damage") or enemy.get("defeated"):
             continue
         var offset: Vector3 = enemy.global_position - global_position
         var horizontal_offset := Vector3(offset.x, 0.0, offset.z)
-        var horizontal_distance := horizontal_offset.length()
-        if horizontal_distance <= 3.8 and absf(offset.y) <= 2.5 and horizontal_distance > 0.01:
-            var facing_dot := forward.dot(horizontal_offset.normalized())
-            if facing_dot > -0.15:
-                enemy.take_damage(attack_damage, global_position)
+        var distance := horizontal_offset.length()
+        if distance <= 0.01 or distance > 3.35 or absf(offset.y) > 2.0:
+            continue
+        # Cone frontal mais preciso: evita acertar inimigos atras do personagem.
+        if forward.dot(horizontal_offset.normalized()) < 0.30:
+            continue
+        if distance < best_distance:
+            best_distance = distance
+            best_target = enemy
+
+    if is_instance_valid(best_target):
+        var combo_bonus := [0, 0, 5, 11][combo_step]
+        best_target.take_damage(attack_damage + combo_bonus, global_position)
 
 func _finish_attack_animation() -> void:
     if is_instance_valid(sword_pivot):
         var reset := create_tween()
-        reset.tween_property(sword_pivot, "rotation", Vector3.ZERO, 0.13)
-        reset.tween_callback(func(): attacking = false)
+        reset.tween_property(sword_pivot, "rotation", Vector3.ZERO, 0.12)
+    attacking = false
 
 func take_damage(amount: int) -> void:
     if invulnerability > 0.0:
