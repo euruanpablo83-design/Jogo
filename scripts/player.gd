@@ -47,17 +47,29 @@ func _physics_process(delta: float) -> void:
     var input_vector := move_input
     if keyboard.length() > 0.1:
         input_vector = keyboard
+    if input_vector.length() < 0.12:
+        input_vector = Vector2.ZERO
     input_vector = input_vector.limit_length(1.0)
-    var direction := Vector3(input_vector.x, 0.0, input_vector.y).rotated(Vector3.UP, camera_yaw)
-    var target_speed := move_speed * minf(input_vector.length(), 1.0)
-    var acceleration := 24.0 if input_vector.length() > 0.08 else 30.0
-    velocity.x = move_toward(velocity.x, direction.x * target_speed, acceleration * delta)
-    velocity.z = move_toward(velocity.z, direction.z * target_speed, acceleration * delta)
 
-    var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-    var moving := horizontal_speed > 0.18
+    # Movimento relativo a camera, com velocidade diagonal normalizada.
+    var direction := Vector3(input_vector.x, 0.0, input_vector.y).rotated(Vector3.UP, camera_yaw)
+    if direction.length_squared() > 0.0001:
+        direction = direction.normalized()
+    var target_speed := move_speed * minf(input_vector.length(), 1.0)
+    var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+    var target_velocity := direction * target_speed
+    var acceleration := 22.0 if is_on_floor() else 9.0
+    var braking := 28.0 if is_on_floor() else 5.0
+    var rate := acceleration if target_speed > 0.05 else braking
+    horizontal_velocity = horizontal_velocity.move_toward(target_velocity, rate * delta)
+    velocity.x = horizontal_velocity.x
+    velocity.z = horizontal_velocity.z
+
+    var horizontal_speed := horizontal_velocity.length()
+    var moving := target_speed > 0.08
     if moving and not attacking:
-        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), minf(1.0, delta * 13.0))
+        var facing_angle := atan2(-direction.x, -direction.z)
+        rotation.y = lerp_angle(rotation.y, facing_angle, minf(1.0, delta * 11.0))
 
     var target_blend := clampf(horizontal_speed / move_speed, 0.0, 1.0)
     locomotion_blend = move_toward(locomotion_blend, target_blend, delta * 5.5)
