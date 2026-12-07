@@ -23,6 +23,7 @@ var dodge_cooldown: float = 0.0
 var dodge_direction: Vector3 = Vector3.ZERO
 var inventory: Dictionary = {"Madeira": 0, "Pedra": 0, "Erva": 0, "Minério de Ferro": 0, "Essência de Slime": 0, "Poção de Vida": 2, "Poção de Mana": 1}
 var equipment: Dictionary = {"Arma": "Espada de Ferro", "Armadura": "Roupa de Viajante", "Escudo": "Nenhum", "Anel": "Nenhum"}
+var damage_reduction: float = 0.0
 
 var health: int = 112
 var experience: int = 50
@@ -254,6 +255,70 @@ func craft_item(recipe_id: String) -> bool:
     spell_message.emit("Criado: " + result_name)
     return true
 
+
+func equip_item(item_name: String) -> bool:
+    if int(inventory.get(item_name, 0)) <= 0:
+        return false
+    if item_name == "Espada Reforçada":
+        if equipment["Arma"] == item_name:
+            return false
+        remove_item(item_name)
+        equipment["Arma"] = item_name
+        attack_damage += 8
+    elif item_name == "Armadura de Ferro":
+        if equipment["Armadura"] == item_name:
+            return false
+        remove_item(item_name)
+        equipment["Armadura"] = item_name
+        max_health += 20
+        health = mini(max_health, health + 20)
+        damage_reduction = minf(0.35, damage_reduction + 0.15)
+        health_changed.emit(health, max_health)
+    else:
+        return false
+    inventory_changed.emit(inventory.duplicate())
+    spell_message.emit("Equipado: " + item_name)
+    return true
+
+func save_game() -> bool:
+    var save := ConfigFile.new()
+    save.set_value("player", "position", global_position)
+    save.set_value("player", "health", health)
+    save.set_value("player", "max_health", max_health)
+    save.set_value("player", "mana", mana)
+    save.set_value("player", "experience", experience)
+    save.set_value("player", "level", level)
+    save.set_value("player", "attack_damage", attack_damage)
+    save.set_value("player", "damage_reduction", damage_reduction)
+    save.set_value("player", "inventory", inventory)
+    save.set_value("player", "equipment", equipment)
+    var error := save.save("user://eldoria_save.cfg")
+    spell_message.emit("Jogo salvo" if error == OK else "Falha ao salvar")
+    return error == OK
+
+func load_game() -> bool:
+    var save := ConfigFile.new()
+    var error := save.load("user://eldoria_save.cfg")
+    if error != OK:
+        spell_message.emit("Nenhum save encontrado")
+        return false
+    global_position = save.get_value("player", "position", global_position)
+    max_health = int(save.get_value("player", "max_health", max_health))
+    health = clampi(int(save.get_value("player", "health", health)), 1, max_health)
+    mana = clampf(float(save.get_value("player", "mana", mana)), 0.0, float(max_mana))
+    experience = int(save.get_value("player", "experience", experience))
+    level = maxi(1, int(save.get_value("player", "level", level)))
+    attack_damage = int(save.get_value("player", "attack_damage", attack_damage))
+    damage_reduction = clampf(float(save.get_value("player", "damage_reduction", damage_reduction)), 0.0, 0.6)
+    inventory = save.get_value("player", "inventory", inventory)
+    equipment = save.get_value("player", "equipment", equipment)
+    health_changed.emit(health, max_health)
+    mana_changed.emit(int(mana), max_mana)
+    experience_changed.emit(experience, level * 100, level)
+    inventory_changed.emit(inventory.duplicate())
+    spell_message.emit("Jogo carregado")
+    return true
+
 func _unhandled_input(event: InputEvent) -> void:
     if not (event is InputEventKey) or not event.pressed or event.echo:
         return
@@ -344,7 +409,8 @@ func _finish_attack_animation() -> void:
 func take_damage(amount: int) -> void:
     if invulnerability > 0.0:
         return
-    health = maxi(0, health - amount)
+    var final_damage := maxi(1, roundi(float(amount) * (1.0 - damage_reduction)))
+    health = maxi(0, health - final_damage)
     invulnerability = 0.8
     health_changed.emit(health, max_health)
     if is_instance_valid(hero_animation_player):
