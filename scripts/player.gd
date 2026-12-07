@@ -18,6 +18,9 @@ var fireball_cooldown: float = 0.0
 var blast_cooldown: float = 0.0
 var blink_cooldown: float = 0.0
 var mana_regen_timer: float = 0.0
+var dodge_timer: float = 0.0
+var dodge_cooldown: float = 0.0
+var dodge_direction: Vector3 = Vector3.ZERO
 var inventory: Dictionary = {"Madeira": 0, "Pedra": 0, "Erva": 0, "Minério de Ferro": 0, "Essência de Slime": 0, "Poção de Vida": 2, "Poção de Mana": 1}
 var equipment: Dictionary = {"Arma": "Espada de Ferro", "Armadura": "Roupa de Viajante", "Escudo": "Nenhum", "Anel": "Nenhum"}
 
@@ -57,6 +60,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     invulnerability = maxf(0.0, invulnerability - delta)
+    dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+    dodge_timer = maxf(0.0, dodge_timer - delta)
     anim_time += delta
     fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
     blast_cooldown = maxf(0.0, blast_cooldown - delta)
@@ -86,6 +91,8 @@ func _physics_process(delta: float) -> void:
     var braking := 28.0 if is_on_floor() else 5.0
     var rate := acceleration if target_speed > 0.05 else braking
     horizontal_velocity = horizontal_velocity.move_toward(target_velocity, rate * delta)
+    if dodge_timer > 0.0:
+        horizontal_velocity = dodge_direction * 14.0
     velocity.x = horizontal_velocity.x
     velocity.z = horizontal_velocity.z
 
@@ -251,12 +258,27 @@ func _unhandled_input(event: InputEvent) -> void:
     if not (event is InputEventKey) or not event.pressed or event.echo:
         return
     match event.keycode:
+        KEY_SHIFT:
+            dodge()
         KEY_Q:
             cast_fireball()
         KEY_E:
             cast_arcane_blast()
         KEY_R:
             cast_blink()
+
+
+func dodge() -> void:
+    if dodge_cooldown > 0.0 or dodge_timer > 0.0:
+        return
+    var direction := Vector3(move_input.x, 0.0, move_input.y).rotated(Vector3.UP, camera_yaw)
+    if direction.length_squared() < 0.01:
+        direction = -global_transform.basis.z
+        direction.y = 0.0
+    dodge_direction = direction.normalized()
+    dodge_timer = 0.24
+    dodge_cooldown = 1.15
+    invulnerability = maxf(invulnerability, 0.38)
 
 func _spend_mana(cost: int) -> bool:
     if mana < float(cost):
