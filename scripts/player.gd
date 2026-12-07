@@ -151,7 +151,7 @@ func _resolve_attack_hit() -> void:
             best_target = enemy
 
     if is_instance_valid(best_target):
-        var combo_bonus := [0, 0, 5, 11][combo_step]
+        var combo_bonus: int = [0, 0, 5, 11][combo_step]
         best_target.take_damage(attack_damage + combo_bonus, global_position)
 
 func _finish_attack_animation() -> void:
