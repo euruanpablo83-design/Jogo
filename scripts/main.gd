@@ -240,6 +240,31 @@ func _terrain_height(x: float, z: float) -> float:
     var detail := sin(x * 0.43 + z * 0.27) * 0.12
     return broad + rolling + detail
 
+# Retorna a altura da superficie triangulada que o jogador realmente ve.
+# A interpolacao segue exatamente a diagonal usada na malha do terreno.
+func _terrain_mesh_height(world_x: float, world_z: float) -> float:
+    const GRID := 16
+    const STEP := CHUNK_SIZE / float(GRID)
+    var chunk_x := floori((world_x + CHUNK_SIZE * 0.5) / CHUNK_SIZE)
+    var chunk_z := floori((world_z + CHUNK_SIZE * 0.5) / CHUNK_SIZE)
+    var chunk_origin_x := float(chunk_x) * CHUNK_SIZE
+    var chunk_origin_z := float(chunk_z) * CHUNK_SIZE
+    var gx := clampf((world_x - (chunk_origin_x - CHUNK_SIZE * 0.5)) / STEP, 0.0, float(GRID))
+    var gz := clampf((world_z - (chunk_origin_z - CHUNK_SIZE * 0.5)) / STEP, 0.0, float(GRID))
+    var ix := mini(floori(gx), GRID - 1)
+    var iz := mini(floori(gz), GRID - 1)
+    var fx := clampf(gx - float(ix), 0.0, 1.0)
+    var fz := clampf(gz - float(iz), 0.0, 1.0)
+    var x0 := chunk_origin_x - CHUNK_SIZE * 0.5 + float(ix) * STEP
+    var z0 := chunk_origin_z - CHUNK_SIZE * 0.5 + float(iz) * STEP
+    var h00 := _terrain_height(x0, z0)
+    var h10 := _terrain_height(x0 + STEP, z0)
+    var h01 := _terrain_height(x0, z0 + STEP)
+    var h11 := _terrain_height(x0 + STEP, z0 + STEP)
+    if fx + fz <= 1.0:
+        return h00 + fx * (h10 - h00) + fz * (h01 - h00)
+    return h11 + (1.0 - fx) * (h01 - h11) + (1.0 - fz) * (h10 - h11)
+
 func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D) -> void:
     var hill := MeshInstance3D.new()
     var mesh := SphereMesh.new()
@@ -425,72 +450,77 @@ func _create_forest() -> void:
             _create_bush(Vector3(bx, 0.0, bz))
 
 func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
+    # Todas as arvores usam uma ancora na altura exata da malha visivel.
+    # Os modelos externos foram removidos para evitar pivots/origens inconsistentes.
     var tree_parent := parent if parent != null else self
-    var tree_models := [
-        "res://assets/nature/CommonTree_1.glb",
-        "res://assets/nature/CommonTree_3.glb",
-        "res://assets/nature/BirchTree_2.glb",
-        "res://assets/nature/PineTree_1.glb"
-    ]
-    var model_path: String = tree_models[randi_range(0, tree_models.size() - 1)]
-    if ResourceLoader.exists(model_path):
-        var packed_tree := load(model_path) as PackedScene
-        if packed_tree != null:
-            var imported_tree := packed_tree.instantiate() as Node3D
-            if imported_tree != null:
-                var tree_bounds := _scene_mesh_bounds(imported_tree, imported_tree)
-                var target_tree_height := randf_range(3.0, 3.7)
-                var tree_anchor := Node3D.new()
-                tree_anchor.name = "Tree_Grounded"
-                tree_anchor.position = pos
-                tree_parent.add_child(tree_anchor)
-                imported_tree.rotation.y = randf_range(0.0, TAU)
-                tree_anchor.add_child(imported_tree)
-                if tree_bounds.size.y > 0.01:
-                    var scale_factor := target_tree_height / tree_bounds.size.y
-                    imported_tree.scale = Vector3.ONE * scale_factor
-                    imported_tree.position.y = -tree_bounds.position.y * scale_factor + 0.025
-                else:
-                    imported_tree.scale = Vector3.ONE * 0.4
-                    imported_tree.position.y = 0.025
-                return
+    var world_x := pos.x + (parent.global_position.x if parent != null else 0.0)
+    var world_z := pos.z + (parent.global_position.z if parent != null else 0.0)
+    pos.y = _terrain_mesh_height(world_x, world_z)
+
+    var rng := RandomNumberGenerator.new()
+    rng.seed = int(hash("EldoriaTree:%0.3f:%0.3f" % [world_x, world_z]))
     var tree := Node3D.new()
+    tree.name = "Tree_Grounded"
     tree.position = pos
-    tree.scale = Vector3(1.35, 1.5, 1.35)
+    tree.rotation.y = rng.randf_range(0.0, TAU)
+    tree.scale = Vector3(rng.randf_range(0.88, 1.12), rng.randf_range(0.92, 1.10), rng.randf_range(0.88, 1.12))
+
+    var bark := StandardMaterial3D.new()
+    bark.albedo_color = Color(0.24 + rng.randf_range(-0.035, 0.035), 0.125, 0.065)
+    bark.roughness = 0.96
     var trunk := MeshInstance3D.new()
     var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.top_radius = 0.18
-    trunk_mesh.bottom_radius = 0.28
-    trunk_mesh.height = 1.8
+    trunk_mesh.top_radius = 0.14
+    trunk_mesh.bottom_radius = 0.24
+    trunk_mesh.height = 1.75
+    trunk_mesh.radial_segments = 7
     trunk.mesh = trunk_mesh
-    trunk.position.y = 0.9
-    trunk.rotation.z = sin(pos.x * 1.7 + pos.z) * 0.07
-    var bark := StandardMaterial3D.new()
-    bark.albedo_color = Color(0.22 + absf(sin(pos.x)) * 0.07, 0.12, 0.065)
-    bark.roughness = 0.94
+    trunk.position.y = 0.875
     trunk.material_override = bark
     tree.add_child(trunk)
-    var crown := MeshInstance3D.new()
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radius = 1.0
-    crown_mesh.height = 1.8
-    crown.mesh = crown_mesh
-    crown.position.y = 2.35
-    crown.scale = Vector3(1.0 + absf(sin(pos.x)) * 0.25, 0.9 + absf(cos(pos.z)) * 0.2, 1.0)
-    var leaves := StandardMaterial3D.new()
-    leaves.albedo_color = Color(0.075 + absf(sin(pos.x * 2.0)) * 0.07, 0.22 + absf(cos(pos.z)) * 0.12, 0.09)
-    leaves.roughness = 0.88
-    crown.material_override = leaves
-    tree.add_child(crown)
-    for j in range(3):
-        var cluster := MeshInstance3D.new()
-        var cluster_mesh := SphereMesh.new()
-        cluster_mesh.radius = 0.68
-        cluster_mesh.height = 1.25
-        cluster.mesh = cluster_mesh
-        cluster.position = Vector3(cos(float(j) * TAU / 3.0) * 0.53, 2.25 + float(j % 2) * 0.28, sin(float(j) * TAU / 3.0) * 0.53)
-        cluster.material_override = leaves
-        tree.add_child(cluster)
+
+    var foliage := StandardMaterial3D.new()
+    foliage.albedo_color = Color(
+        rng.randf_range(0.075, 0.12),
+        rng.randf_range(0.24, 0.34),
+        rng.randf_range(0.085, 0.13)
+    )
+    foliage.roughness = 0.92
+
+    # Copa em camadas sobrepostas: a camada inferior toca visualmente o tronco.
+    for layer in range(3):
+        var crown := MeshInstance3D.new()
+        var crown_mesh := SphereMesh.new()
+        crown_mesh.radius = 0.92 - float(layer) * 0.13
+        crown_mesh.height = 1.42 - float(layer) * 0.16
+        crown_mesh.radial_segments = 8
+        crown_mesh.rings = 4
+        crown.mesh = crown_mesh
+        crown.position = Vector3(
+            rng.randf_range(-0.10, 0.10),
+            1.95 + float(layer) * 0.52,
+            rng.randf_range(-0.10, 0.10)
+        )
+        crown.scale = Vector3(1.0, 1.0 + rng.randf_range(-0.08, 0.10), 1.0)
+        crown.material_override = foliage
+        tree.add_child(crown)
+
+    # Raizes baixas ajudam a integrar a arvore ao chao sem deslocar sua ancora.
+    for root_index in range(4):
+        var root := MeshInstance3D.new()
+        var root_mesh := CylinderMesh.new()
+        root_mesh.top_radius = 0.045
+        root_mesh.bottom_radius = 0.12
+        root_mesh.height = 0.42
+        root_mesh.radial_segments = 5
+        root.mesh = root_mesh
+        var angle := float(root_index) * TAU / 4.0
+        root.position = Vector3(cos(angle) * 0.16, 0.12, sin(angle) * 0.16)
+        root.rotation.z = cos(angle) * 0.42
+        root.rotation.x = sin(angle) * 0.42
+        root.material_override = bark
+        tree.add_child(root)
+
     tree_parent.add_child(tree)
 
 func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
