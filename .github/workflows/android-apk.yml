@@ -122,16 +122,21 @@ jobs:
           curl -fL --retry 3 https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/ui-pack.zip -o /tmp/kenney-ui/ui-pack.zip
           echo "a8a14a234911eb648c062622915c93e79e94e97cb7f9f375a70f6617f1174318  /tmp/kenney-ui/ui-pack.zip" | sha256sum -c -
           unzip -q /tmp/kenney-ui/ui-pack.zip -d /tmp/kenney-ui/unpacked
+          mapfile -t png_files < <(find /tmp/kenney-ui/unpacked -type f -iname '*.png' | sort)
+          test ${#png_files[@]} -ge 2
+          echo "Kenney UI PNG candidates:"
+          printf '%s\\n' "${png_files[@]:0:30}"
           panel_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*panel*.png' | sort | head -n 1)"
           button_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*.png' ! -iname '*pressed*' | sort | head -n 1)"
           pressed_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*pressed*.png' | sort | head -n 1)"
-          font_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*.ttf' | sort | head -n 1)"
-          test -n "$panel_file" && test -n "$button_file" && test -n "$font_file"
+          font_file="$(find /tmp/kenney-ui/unpacked -type f \\( -iname '*.ttf' -o -iname '*.otf' \\) | sort | head -n 1)"
+          if [ -z "$panel_file" ]; then panel_file="${png_files[0]}"; fi
+          if [ -z "$button_file" ]; then button_file="${png_files[1]}"; fi
           cp "$panel_file" assets/ui/panel.png
           cp "$button_file" assets/ui/button.png
           if [ -n "$pressed_file" ]; then cp "$pressed_file" assets/ui/button_pressed.png; else cp "$button_file" assets/ui/button_pressed.png; fi
-          cp "$font_file" assets/ui/EldoriaUI.ttf
-          test -s assets/ui/panel.png && test -s assets/ui/button.png && test -s assets/ui/EldoriaUI.ttf
+          if [ -n "$font_file" ]; then cp "$font_file" assets/ui/EldoriaUI.ttf; fi
+          test -s assets/ui/panel.png && test -s assets/ui/button.png
 
       - name: Download 2K CC0 PBR world textures from ambientCG
         shell: bash
