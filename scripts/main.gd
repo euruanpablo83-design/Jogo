@@ -890,7 +890,7 @@ func _create_hud() -> void:
 
     message_label = Label.new()
     message_label.text = "Explore a floresta e descubra novos acampamentos."
-    message_label.position = Vector2(18.0, 168.0)
+    message_label.position = Vector2(18.0, 278.0)
     message_label.add_theme_font_size_override("font_size", 13)
     message_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.88, 0.92))
     layer.add_child(message_label)
@@ -960,7 +960,7 @@ func _create_hud() -> void:
 
     inventory_button = Button.new()
     inventory_button.text = "MOCHILA"
-    inventory_button.position = Vector2(18.0, 198.0)
+    inventory_button.position = Vector2(18.0, 222.0)
     inventory_button.custom_minimum_size = Vector2(132.0, 48.0)
     inventory_button.add_theme_font_size_override("font_size", 15)
     inventory_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.25, 0.32, 0.94), Color(0.58, 0.78, 0.82, 0.9), 12, 2))
