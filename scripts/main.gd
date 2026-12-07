@@ -26,6 +26,7 @@ const UNLOAD_RADIUS: int = 2
 var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
+var hostile_respawn_timer: float = -1.0
 var spawn_rng := RandomNumberGenerator.new()
 const MAX_HOSTILES: int = 7
 const MAX_WILDLIFE: int = 3
@@ -43,6 +44,11 @@ func _ready() -> void:
     _refresh_hud()
 
 func _process(delta: float) -> void:
+    if hostile_respawn_timer >= 0.0:
+        hostile_respawn_timer -= delta
+        if hostile_respawn_timer <= 0.0:
+            hostile_respawn_timer = -1.0
+            _spawn_enemy_camps()
     population_timer -= delta
     if population_timer <= 0.0 and is_instance_valid(hero):
         population_timer = 2.5
@@ -617,10 +623,23 @@ func _create_player() -> void:
     add_child(hero)
 
 func _spawn_enemies() -> void:
-    for i in range(2):
-        _spawn_hostile()
+    _spawn_enemy_camps()
     for i in range(2):
         _spawn_wildlife()
+
+func _spawn_enemy_camps() -> void:
+    if not is_instance_valid(hero):
+        return
+    # Tres acampamentos separados; cada um contem um pequeno grupo de inimigos.
+    var camp_sizes := [2, 3, 2]
+    for camp_index in range(camp_sizes.size()):
+        var center := _random_spawn_position(24.0, 38.0)
+        for member_index in range(camp_sizes[camp_index]):
+            var angle := spawn_rng.randf_range(0.0, TAU)
+            var spread := spawn_rng.randf_range(1.8, 4.0)
+            var point := center + Vector3(cos(angle) * spread, 0.0, sin(angle) * spread)
+            point.y = _terrain_mesh_height(point.x, point.z)
+            _spawn_hostile_at(point)
 
 func _maintain_population() -> void:
     if not is_instance_valid(hero):
@@ -630,13 +649,15 @@ func _maintain_population() -> void:
     for enemy in hostiles:
         if not is_instance_valid(enemy):
             continue
-        if enemy.global_position.distance_to(hero.global_position) > 48.0:
+        if enemy.global_position.distance_to(hero.global_position) > 58.0:
             enemy.queue_free()
             continue
         if not enemy.get("defeated"):
             living_hostiles += 1
-    if living_hostiles < MAX_HOSTILES:
-        _spawn_hostile()
+    # Nao cria inimigos individualmente. O mapa so recebe novos acampamentos
+    # quando todos os inimigos do ciclo atual forem derrotados/removidos.
+    if living_hostiles == 0 and hostile_respawn_timer < 0.0:
+        hostile_respawn_timer = spawn_rng.randf_range(60.0, 120.0)
     var wildlife := get_tree().get_nodes_in_group("wildlife")
     if wildlife.size() < MAX_WILDLIFE:
         _spawn_wildlife()
@@ -648,7 +669,7 @@ func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3
     point.y = _terrain_mesh_height(point.x, point.z)
     return point
 
-func _spawn_hostile() -> void:
+func _spawn_hostile_at(spawn_position: Vector3) -> void:
     var enemy: EldoriaEnemy = EnemyScript.new()
     var roll := spawn_rng.randf()
     if roll < 0.35:
@@ -681,7 +702,7 @@ func _spawn_hostile() -> void:
         enemy.experience_reward = 70
         enemy.model_path = "res://assets/monsters/Bat.glb"
         enemy.scale = Vector3(0.8, 0.8, 0.8)
-    enemy.position = _random_spawn_position(9.0, 12.0)
+    enemy.position = spawn_position
     add_child(enemy)
 
 func _spawn_wildlife() -> void:
