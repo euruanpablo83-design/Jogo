@@ -14,6 +14,7 @@ var level_label: Label
 var xp_label: Label
 var xp_bar: ProgressBar
 var attack_button: Button
+var attack_held: bool = false
 var message_label: Label
 var move_joystick: EldoriaVirtualJoystick
 var interact_button: Button
