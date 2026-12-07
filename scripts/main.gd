@@ -36,15 +36,24 @@ const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
+    # Mostrar camera e interface imediatamente; gerar o mundo em etapas
+    # para evitar que o Android fique preso numa tela preta durante a carga.
     _create_environment()
     _create_player()
-    _update_chunks(true)
-    spawn_rng.randomize()
-    _spawn_enemies()
-    _spawn_village_npcs()
     _create_camera()
     _create_hud()
     _refresh_hud()
+    spawn_rng.randomize()
+    call_deferred("_initialize_world")
+
+func _initialize_world() -> void:
+    var center := Vector2i.ZERO
+    for x in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+        for z in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+            _generate_chunk(center + Vector2i(x, z))
+            await get_tree().process_frame
+    _spawn_enemies()
+    _spawn_village_npcs()
 
 func _process(delta: float) -> void:
     if hostile_respawn_timer >= 0.0:
