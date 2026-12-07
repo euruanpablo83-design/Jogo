@@ -7,6 +7,7 @@ var view_range: float = 48.0
 
 func _ready() -> void:
     custom_minimum_size = Vector2(142.0, 142.0)
+    size = Vector2(142.0, 142.0)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _process(_delta: float) -> void:
