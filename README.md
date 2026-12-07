@@ -7,7 +7,7 @@ A primeira versão é um protótipo 3D estilizado com câmera isométrica, pensa
 ## Sistemas implementados
 
 - Mundo 3D procedural com carregamento e descarregamento de chunks.
-- Quatro regiões visuais: floresta, planícies, deserto, montanhas e neve.
+- Cinco regiões visuais: floresta, planícies, deserto, montanhas e neve.
 - Vila medieval com NPCs que caminham e permitem interação.
 - Vida selvagem e inimigos distribuídos em acampamentos.
 - Quatro famílias de inimigos com atributos e recompensas diferentes.
