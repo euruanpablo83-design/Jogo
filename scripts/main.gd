@@ -5,6 +5,7 @@ const EnemyScript = preload("res://scripts/enemy.gd")
 const JoystickScript = preload("res://scripts/virtual_joystick.gd")
 const WildlifeScript = preload("res://scripts/wildlife.gd")
 const NPCScript = preload("res://scripts/npc.gd")
+const ChestScript = preload("res://scripts/treasure_chest.gd")
 
 var hero: EldoriaPlayer
 var camera: Camera3D
@@ -26,6 +27,10 @@ var interact_button: Button
 var dialogue_panel: PanelContainer
 var dialogue_label: Label
 var nearby_npc: Node3D
+var nearby_chest: Node3D
+var inventory_button: Button
+var inventory_panel: PanelContainer
+var inventory_label: Label
 var camera_yaw: float = 0.785
 var camera_pitch: float = 0.95
 var camera_distance: float = 13.5
@@ -47,6 +52,7 @@ func _ready() -> void:
     _update_chunks(true)
     spawn_rng.randomize()
     _spawn_enemies()
+    _spawn_treasure_chests()
     _spawn_village_npcs()
     _create_camera()
     _create_hud()
@@ -636,6 +642,7 @@ func _create_player() -> void:
     hero.experience_changed.connect(_on_experience_changed)
     hero.mana_changed.connect(_on_mana_changed)
     hero.spell_message.connect(_on_spell_message)
+    hero.inventory_changed.connect(_on_inventory_changed)
     add_child(hero)
 
 func _spawn_enemies() -> void:
@@ -677,6 +684,29 @@ func _maintain_population() -> void:
     var wildlife := get_tree().get_nodes_in_group("wildlife")
     if wildlife.size() < MAX_WILDLIFE:
         _spawn_wildlife()
+    var chests := get_tree().get_nodes_in_group("treasure_chests")
+    var active_chests := 0
+    for chest in chests:
+        if not is_instance_valid(chest):
+            continue
+        if chest.global_position.distance_to(hero.global_position) > 68.0:
+            chest.queue_free()
+        elif not chest.get("opened"):
+            active_chests += 1
+    if active_chests < 8:
+        _spawn_treasure_chest()
+
+func _spawn_treasure_chests() -> void:
+    for i in range(5):
+        _spawn_treasure_chest()
+
+func _spawn_treasure_chest() -> void:
+    if not is_instance_valid(hero):
+        return
+    var chest: Node3D = ChestScript.new()
+    chest.name = "Baú_%d" % spawn_rng.randi()
+    chest.position = _random_spawn_position(12.0, 38.0)
+    add_child(chest)
 
 func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3:
     var angle := spawn_rng.randf_range(0.0, TAU)
@@ -857,6 +887,66 @@ func _create_hud() -> void:
     interact_button.pressed.connect(_on_interact_pressed)
     layer.add_child(interact_button)
 
+    inventory_button = Button.new()
+    inventory_button.text = "MOCHILA"
+    inventory_button.position = Vector2(18.0, 198.0)
+    inventory_button.custom_minimum_size = Vector2(132.0, 48.0)
+    inventory_button.add_theme_font_size_override("font_size", 15)
+    inventory_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.25, 0.32, 0.94), Color(0.58, 0.78, 0.82, 0.9), 12, 2))
+    inventory_button.pressed.connect(_toggle_inventory)
+    layer.add_child(inventory_button)
+
+    inventory_panel = PanelContainer.new()
+    inventory_panel.anchor_left = 0.5
+    inventory_panel.anchor_right = 0.5
+    inventory_panel.anchor_top = 0.5
+    inventory_panel.anchor_bottom = 0.5
+    inventory_panel.offset_left = -205.0
+    inventory_panel.offset_right = 205.0
+    inventory_panel.offset_top = -235.0
+    inventory_panel.offset_bottom = 235.0
+    inventory_panel.visible = false
+    inventory_panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
+    layer.add_child(inventory_panel)
+    var inventory_box := VBoxContainer.new()
+    inventory_box.add_theme_constant_override("separation", 10)
+    inventory_panel.add_child(inventory_box)
+    var inventory_title := Label.new()
+    inventory_title.text = "MOCHILA E OFÍCIO"
+    inventory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    inventory_title.add_theme_font_size_override("font_size", 21)
+    inventory_box.add_child(inventory_title)
+    inventory_label = Label.new()
+    inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    inventory_label.custom_minimum_size = Vector2(360.0, 210.0)
+    inventory_label.add_theme_font_size_override("font_size", 15)
+    inventory_box.add_child(inventory_label)
+    var craft_health := Button.new()
+    craft_health.text = "CRIAR POÇÃO DE VIDA  (2 ERVAS + 1 ESSÊNCIA)"
+    craft_health.pressed.connect(func(): if is_instance_valid(hero): hero.craft_item("health_potion"))
+    inventory_box.add_child(craft_health)
+    var craft_mana := Button.new()
+    craft_mana.text = "CRIAR POÇÃO DE MANA  (2 ERVAS + 2 PEDRAS)"
+    craft_mana.pressed.connect(func(): if is_instance_valid(hero): hero.craft_item("mana_potion"))
+    inventory_box.add_child(craft_mana)
+    var craft_sword := Button.new()
+    craft_sword.text = "CRIAR ESPADA REFORÇADA  (4 MADEIRAS + 5 FERROS)"
+    craft_sword.pressed.connect(func(): if is_instance_valid(hero): hero.craft_item("iron_sword"))
+    inventory_box.add_child(craft_sword)
+    var use_health := Button.new()
+    use_health.text = "USAR POÇÃO DE VIDA"
+    use_health.pressed.connect(func(): if is_instance_valid(hero): hero.use_item("Poção de Vida"))
+    inventory_box.add_child(use_health)
+    var use_mana := Button.new()
+    use_mana.text = "USAR POÇÃO DE MANA"
+    use_mana.pressed.connect(func(): if is_instance_valid(hero): hero.use_item("Poção de Mana"))
+    inventory_box.add_child(use_mana)
+    var close_inventory := Button.new()
+    close_inventory.text = "FECHAR"
+    close_inventory.pressed.connect(func(): inventory_panel.visible = false)
+    inventory_box.add_child(close_inventory)
+    _on_inventory_changed(hero.inventory)
+
     fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 88.0), Color(0.62, 0.19, 0.10))
     fireball_button.pressed.connect(_on_fireball_pressed)
     blast_button = _create_skill_button(layer, "E\nEXPLOSÃO", Vector2(-104.0, 158.0), Color(0.25, 0.20, 0.62))
@@ -963,6 +1053,7 @@ func _make_ui_style(background: Color, border: Color, corner_radius: int, border
 
 func _update_interaction_prompt() -> void:
     nearby_npc = null
+    nearby_chest = null
     var nearest := 4.2
     for candidate in get_tree().get_nodes_in_group("village_npcs"):
         if not is_instance_valid(candidate):
@@ -971,10 +1062,44 @@ func _update_interaction_prompt() -> void:
         if distance < nearest:
             nearest = distance
             nearby_npc = candidate
+    for chest in get_tree().get_nodes_in_group("treasure_chests"):
+        if not is_instance_valid(chest) or chest.get("opened"):
+            continue
+        var chest_distance := hero.global_position.distance_to(chest.global_position)
+        if chest_distance < nearest:
+            nearest = chest_distance
+            nearby_chest = chest
+            nearby_npc = null
     if is_instance_valid(interact_button):
-        interact_button.visible = is_instance_valid(nearby_npc) and not dialogue_panel.visible
+        interact_button.text = "ABRIR BAÚ" if is_instance_valid(nearby_chest) else "FALAR"
+        interact_button.visible = (is_instance_valid(nearby_npc) or is_instance_valid(nearby_chest)) and not dialogue_panel.visible
+
+
+func _toggle_inventory() -> void:
+    if not is_instance_valid(inventory_panel):
+        return
+    inventory_panel.visible = not inventory_panel.visible
+    if inventory_panel.visible:
+        _on_inventory_changed(hero.inventory)
+
+func _on_inventory_changed(items: Dictionary) -> void:
+    if not is_instance_valid(inventory_label):
+        return
+    var lines := ["Materiais e consumíveis:"]
+    for item_name in items.keys():
+        lines.append("• %s  × %d" % [str(item_name), int(items[item_name])])
+    lines.append("")
+    lines.append("Equipamento:")
+    for slot in hero.equipment.keys():
+        lines.append("• %s: %s" % [str(slot), str(hero.equipment[slot])])
+    inventory_label.text = "\\n".join(lines)
 
 func _on_interact_pressed() -> void:
+    if is_instance_valid(nearby_chest):
+        message_label.text = nearby_chest.open(hero)
+        nearby_chest = null
+        interact_button.visible = false
+        return
     if not is_instance_valid(nearby_npc):
         return
     var npc_name := str(nearby_npc.name).replace("_", " ")
