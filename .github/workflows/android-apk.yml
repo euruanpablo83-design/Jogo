@@ -114,21 +114,27 @@ jobs:
             test -s "assets/nature/$model.glb"
           done
 
-      - name: Download CC0 PBR world textures from ambientCG
+      - name: Download 2K CC0 PBR world textures from ambientCG
         shell: bash
         run: |
           mkdir -p assets/textures /tmp/eldoria-pbr
           for material in Grass001 Ground037 Rock030; do
-            curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_1K-JPG.zip" -o "/tmp/eldoria-pbr/${material}.zip"
+            curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_2K-JPG.zip" -o "/tmp/eldoria-pbr/${material}.zip"
             mkdir -p "/tmp/eldoria-pbr/${material}"
             unzip -q "/tmp/eldoria-pbr/${material}.zip" -d "/tmp/eldoria-pbr/${material}"
             color_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Color.jpg' | head -n 1)"
-            test -n "$color_map"
+            normal_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_NormalGL.jpg' | head -n 1)"
+            roughness_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Roughness.jpg' | head -n 1)"
+            test -n "$color_map" && test -n "$normal_map" && test -n "$roughness_map"
             cp "$color_map" "assets/textures/${material}.jpg"
+            cp "$normal_map" "assets/textures/${material}_normal.jpg"
+            cp "$roughness_map" "assets/textures/${material}_roughness.jpg"
           done
-          test -s assets/textures/Grass001.jpg
-          test -s assets/textures/Ground037.jpg
-          test -s assets/textures/Rock030.jpg
+          for material in Grass001 Ground037 Rock030; do
+            test -s "assets/textures/${material}.jpg"
+            test -s "assets/textures/${material}_normal.jpg"
+            test -s "assets/textures/${material}_roughness.jpg"
+          done
 
       - name: Import project resources and reject script errors
         shell: bash
