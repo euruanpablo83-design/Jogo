@@ -1057,8 +1057,8 @@ func _create_hud() -> void:
     minimap.anchor_top = 0.0
     minimap.anchor_bottom = 0.0
     minimap.position = Vector2(-164.0, 18.0)
-    minimap.world = self
-    minimap.player = hero
+    minimap.set("world", self)
+    minimap.set("player", hero)
     layer.add_child(minimap)
 
     dialogue_panel = PanelContainer.new()
