@@ -14,6 +14,7 @@ var level_label: Label
 var xp_label: Label
 var xp_bar: ProgressBar
 var attack_button: Button
+var attack_held: bool = false
 var message_label: Label
 var move_joystick: EldoriaVirtualJoystick
 var interact_button: Button
@@ -79,7 +80,7 @@ func _process(delta: float) -> void:
 func _update_chunks(force: bool) -> void:
     if not is_instance_valid(hero):
         return
-    var center := Vector2i(floori(hero.global_position.x / CHUNK_SIZE), floori(hero.global_position.z / CHUNK_SIZE))
+    var center := Vector2i(floori((hero.global_position.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE), floori((hero.global_position.z + CHUNK_SIZE * 0.5) / CHUNK_SIZE))
     for x in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
         for z in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
             var coord := center + Vector2i(x, z)
@@ -624,7 +625,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
 func _create_player() -> void:
     hero = PlayerScript.new()
     hero.name = "Player"
-    hero.position = Vector3(0.0, _terrain_height(0.0, 0.0), 0.0)
+    hero.position = Vector3(0.0, _terrain_mesh_height(0.0, 0.0) + 0.04, 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
     add_child(hero)
