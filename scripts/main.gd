@@ -9,8 +9,11 @@ const NPCScript = preload("res://scripts/npc.gd")
 var hero: EldoriaPlayer
 var camera: Camera3D
 var health_label: Label
+var health_bar: ProgressBar
 var level_label: Label
 var xp_label: Label
+var xp_bar: ProgressBar
+var attack_button: Button
 var message_label: Label
 var move_joystick: EldoriaVirtualJoystick
 var interact_button: Button
@@ -61,6 +64,8 @@ func _process(delta: float) -> void:
         _update_interaction_prompt()
         if is_instance_valid(move_joystick):
             hero.move_input = move_joystick.value
+        if is_instance_valid(attack_button):
+            attack_button.modulate = Color.WHITE if hero.attack_cooldown <= 0.0 else Color(0.68, 0.74, 0.80, 0.88)
         hero.camera_yaw = camera_yaw
         var target := hero.global_position + Vector3(0.0, 0.8, 0.0)
         var horizontal := cos(camera_pitch) * camera_distance
@@ -728,25 +733,56 @@ func _create_camera() -> void:
 
 func _create_hud() -> void:
     var layer := CanvasLayer.new()
+    layer.layer = 5
     add_child(layer)
+
+    # Painel de status compacto, com barras legiveis em telas pequenas.
     var panel := PanelContainer.new()
-    panel.position = Vector2(18.0, 18.0)
-    panel.custom_minimum_size = Vector2(260.0, 92.0)
+    panel.position = Vector2(16.0, 16.0)
+    panel.custom_minimum_size = Vector2(286.0, 142.0)
+    panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
     layer.add_child(panel)
     var info := VBoxContainer.new()
+    info.add_theme_constant_override("separation", 5)
     panel.add_child(info)
+
+    var title := Label.new()
+    title.text = "ELDORIA  •  AVENTUREIRO"
+    title.add_theme_font_size_override("font_size", 14)
+    title.add_theme_color_override("font_color", Color(0.82, 0.88, 0.91))
+    info.add_child(title)
+
     health_label = Label.new()
-    health_label.add_theme_font_size_override("font_size", 20)
+    health_label.add_theme_font_size_override("font_size", 17)
+    health_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.76))
     info.add_child(health_label)
+    health_bar = ProgressBar.new()
+    health_bar.custom_minimum_size = Vector2(250.0, 10.0)
+    health_bar.show_percentage = false
+    health_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 5, 0))
+    health_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.78, 0.20, 0.18, 1.0), Color(0.0, 0.0, 0.0, 0.0), 5, 0))
+    info.add_child(health_bar)
+
     level_label = Label.new()
-    level_label.add_theme_font_size_override("font_size", 17)
+    level_label.add_theme_font_size_override("font_size", 15)
+    level_label.add_theme_color_override("font_color", Color(0.92, 0.84, 0.62))
     info.add_child(level_label)
     xp_label = Label.new()
+    xp_label.add_theme_font_size_override("font_size", 12)
+    xp_label.add_theme_color_override("font_color", Color(0.72, 0.83, 0.91))
     info.add_child(xp_label)
+    xp_bar = ProgressBar.new()
+    xp_bar.custom_minimum_size = Vector2(250.0, 7.0)
+    xp_bar.show_percentage = false
+    xp_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
+    xp_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.26, 0.62, 0.88, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
+    info.add_child(xp_bar)
+
     message_label = Label.new()
-    message_label.text = "Floresta de Eldoria  •  Explore e derrote os goblins!"
-    message_label.position = Vector2(18.0, 122.0)
-    message_label.add_theme_font_size_override("font_size", 18)
+    message_label.text = "Explore a floresta e descubra novos acampamentos."
+    message_label.position = Vector2(18.0, 168.0)
+    message_label.add_theme_font_size_override("font_size", 13)
+    message_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.88, 0.92))
     layer.add_child(message_label)
 
     move_joystick = JoystickScript.new()
@@ -755,33 +791,45 @@ func _create_hud() -> void:
     move_joystick.anchor_right = 0.0
     move_joystick.anchor_top = 1.0
     move_joystick.anchor_bottom = 1.0
-    move_joystick.offset_left = 28.0
-    move_joystick.offset_top = -190.0
-    move_joystick.offset_right = 188.0
-    move_joystick.offset_bottom = -30.0
+    move_joystick.offset_left = 24.0
+    move_joystick.offset_top = -210.0
+    move_joystick.offset_right = 200.0
+    move_joystick.offset_bottom = -34.0
     layer.add_child(move_joystick)
 
-    var attack_button := Button.new()
+    attack_button = Button.new()
     attack_button.text = "⚔  ATACAR"
-    attack_button.position = Vector2(-174.0, -280.0)
+    attack_button.position = Vector2(-190.0, -210.0)
     attack_button.anchor_left = 1.0
     attack_button.anchor_right = 1.0
     attack_button.anchor_top = 1.0
     attack_button.anchor_bottom = 1.0
-    attack_button.custom_minimum_size = Vector2(150.0, 68.0)
+    attack_button.custom_minimum_size = Vector2(166.0, 78.0)
     attack_button.add_theme_font_size_override("font_size", 20)
+    attack_button.add_theme_color_override("font_color", Color(1.0, 0.94, 0.82))
+    attack_button.add_theme_color_override("font_hover_color", Color.WHITE)
+    attack_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.48, 0.12, 0.10, 0.96), Color(0.96, 0.58, 0.34, 0.95), 18, 2))
+    attack_button.add_theme_stylebox_override("hover", _make_ui_style(Color(0.62, 0.18, 0.12, 1.0), Color(1.0, 0.76, 0.48, 1.0), 18, 2))
+    attack_button.add_theme_stylebox_override("pressed", _make_ui_style(Color(0.30, 0.07, 0.06, 1.0), Color(1.0, 0.83, 0.62, 1.0), 18, 2))
+    attack_button.add_theme_stylebox_override("focus", _make_ui_style(Color(0.48, 0.12, 0.10, 0.96), Color(0.96, 0.58, 0.34, 0.95), 18, 2))
+    attack_button.focus_mode = Control.FOCUS_NONE
     attack_button.pressed.connect(_on_attack_pressed)
     layer.add_child(attack_button)
 
     interact_button = Button.new()
     interact_button.text = "FALAR"
-    interact_button.position = Vector2(-340.0, -198.0)
+    interact_button.position = Vector2(-365.0, -198.0)
     interact_button.anchor_left = 1.0
     interact_button.anchor_right = 1.0
     interact_button.anchor_top = 1.0
     interact_button.anchor_bottom = 1.0
-    interact_button.custom_minimum_size = Vector2(150.0, 62.0)
-    interact_button.add_theme_font_size_override("font_size", 19)
+    interact_button.custom_minimum_size = Vector2(150.0, 60.0)
+    interact_button.add_theme_font_size_override("font_size", 17)
+    interact_button.add_theme_color_override("font_color", Color(0.91, 0.95, 0.88))
+    interact_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.10, 0.28, 0.22, 0.94), Color(0.52, 0.80, 0.62, 0.85), 14, 2))
+    interact_button.add_theme_stylebox_override("hover", _make_ui_style(Color(0.14, 0.38, 0.28, 1.0), Color(0.72, 0.94, 0.72, 1.0), 14, 2))
+    interact_button.add_theme_stylebox_override("pressed", _make_ui_style(Color(0.06, 0.18, 0.14, 1.0), Color(0.72, 0.94, 0.72, 1.0), 14, 2))
+    interact_button.focus_mode = Control.FOCUS_NONE
     interact_button.visible = false
     interact_button.pressed.connect(_on_interact_pressed)
     layer.add_child(interact_button)
@@ -796,6 +844,7 @@ func _create_hud() -> void:
     dialogue_panel.offset_top = -100.0
     dialogue_panel.offset_bottom = 100.0
     dialogue_panel.visible = false
+    dialogue_panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.96), Color(0.65, 0.74, 0.72, 0.85), 16, 2))
     layer.add_child(dialogue_panel)
     var dialogue_box := VBoxContainer.new()
     dialogue_panel.add_child(dialogue_box)
@@ -814,6 +863,18 @@ func _create_hud() -> void:
     close_dialogue.text = "FECHAR"
     close_dialogue.pressed.connect(func(): dialogue_panel.visible = false)
     dialogue_box.add_child(close_dialogue)
+
+func _make_ui_style(background: Color, border: Color, corner_radius: int, border_width: int) -> StyleBoxFlat:
+    var style := StyleBoxFlat.new()
+    style.bg_color = background
+    style.border_color = border
+    style.set_border_width_all(border_width)
+    style.set_corner_radius_all(corner_radius)
+    style.content_margin_left = 12.0
+    style.content_margin_right = 12.0
+    style.content_margin_top = 7.0
+    style.content_margin_bottom = 7.0
+    return style
 
 func _update_interaction_prompt() -> void:
     nearby_npc = null
@@ -848,11 +909,17 @@ func _on_attack_pressed() -> void:
         hero.attack()
 
 func _on_health_changed(current: int, maximum: int) -> void:
-    health_label.text = "Vida: %d / %d" % [current, maximum]
+    health_label.text = "VIDA  %d / %d" % [current, maximum]
+    if is_instance_valid(health_bar):
+        health_bar.max_value = maximum
+        health_bar.value = current
 
 func _on_experience_changed(current: int, needed: int, current_level: int) -> void:
     level_label.text = "Guerreiro • Nível %d" % current_level
-    xp_label.text = "Experiência: %d / %d" % [current, needed]
+    xp_label.text = "XP  %d / %d" % [current, needed]
+    if is_instance_valid(xp_bar):
+        xp_bar.max_value = needed
+        xp_bar.value = current
 
 func _refresh_hud() -> void:
     _on_health_changed(hero.health, hero.max_health)
