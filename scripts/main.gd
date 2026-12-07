@@ -48,6 +48,7 @@ var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
 var hostile_respawn_timer: float = -1.0
 var spawn_rng := RandomNumberGenerator.new()
+var grass_patch_mesh: ArrayMesh
 const MAX_HOSTILES: int = 7
 const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
@@ -76,7 +77,7 @@ func _process(delta: float) -> void:
         _maintain_population()
     chunk_update_timer -= delta
     if chunk_update_timer <= 0.0 and is_instance_valid(hero):
-        chunk_update_timer = 0.45
+        chunk_update_timer = 0.75
         _update_chunks(false)
     if is_instance_valid(hero) and is_instance_valid(camera):
         _update_interaction_prompt()
@@ -158,10 +159,10 @@ func _generate_chunk(coord: Vector2i) -> void:
     ground_mesh.mesh = terrain_mesh
     var terrain_material := StandardMaterial3D.new()
     terrain_material.vertex_color_use_as_albedo = true
-    terrain_material.albedo_texture = load("res://assets/textures/WildMeadowGrass.jpg")
-    _apply_pbr_maps(terrain_material, "WildMeadowGrass")
-    terrain_material.uv1_scale = Vector3.ONE
+    terrain_material.albedo_texture = load("res://assets/textures/Grass001.jpg")
+    terrain_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
     terrain_material.roughness = 1.0
+    terrain_material.uv1_scale = Vector3.ONE
     terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     ground_mesh.material_override = terrain_material
     ground_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -199,6 +200,7 @@ func _generate_chunk(coord: Vector2i) -> void:
 
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
+    var grass_transforms: Array[Transform3D] = []
     for i in range(22):
         var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
         local.y = _terrain_height(chunk.position.x + local.x, chunk.position.z + local.z)
@@ -212,21 +214,21 @@ func _generate_chunk(coord: Vector2i) -> void:
             elif roll < 0.34:
                 _create_bush(local, chunk)
             else:
-                _create_grass_patch(local, chunk)
+                _create_grass_patch(local, chunk, grass_transforms)
         elif biome_name == "Montanhas":
             if roll < 0.16:
                 _create_tree(local, chunk)
             elif roll < 0.72:
                 _create_rock(local, chunk)
             else:
-                _create_grass_patch(local, chunk)
+                _create_grass_patch(local, chunk, grass_transforms)
         elif biome_name == "Planícies":
             if roll < 0.18:
                 _create_tree(local, chunk)
             elif roll < 0.36:
                 _create_bush(local, chunk)
             else:
-                _create_grass_patch(local, chunk)
+                _create_grass_patch(local, chunk, grass_transforms)
         elif roll < 0.43:
             _create_tree(local, chunk)
         elif roll < 0.68:
@@ -234,7 +236,7 @@ func _generate_chunk(coord: Vector2i) -> void:
         elif roll < 0.84:
             _create_rock(local, chunk)
         else:
-            _create_grass_patch(local, chunk)
+            _create_grass_patch(local, chunk, grass_transforms)
     for i in range(3):
         var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
         hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
@@ -246,10 +248,28 @@ func _generate_chunk(coord: Vector2i) -> void:
         var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
         ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
         _create_ruin(ruin_pos, chunk, rng)
-    for i in range(30):
+    for i in range(10):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
-        _create_grass_patch(grass_pos, chunk)
+        _create_grass_patch(grass_pos, chunk, grass_transforms)
+
+    # Um unico MultiMesh por chunk substitui centenas de MeshInstance3D de grama.
+    if not grass_transforms.is_empty():
+        var grass_multimesh := MultiMesh.new()
+        grass_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+        grass_multimesh.mesh = _get_grass_patch_mesh()
+        grass_multimesh.instance_count = grass_transforms.size()
+        for grass_index in range(grass_transforms.size()):
+            grass_multimesh.set_instance_transform(grass_index, grass_transforms[grass_index])
+        var grass_instance := MultiMeshInstance3D.new()
+        grass_instance.multimesh = grass_multimesh
+        var grass_material := StandardMaterial3D.new()
+        grass_material.albedo_color = Color(0.30, 0.48, 0.16)
+        grass_material.roughness = 1.0
+        grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        grass_instance.material_override = grass_material
+        grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        chunk.add_child(grass_instance)
 
 
 
@@ -488,8 +508,7 @@ func _create_environment() -> void:
     environment.tonemap_white = 5.0
     environment.ssr_enabled = false
     environment.sdfgi_enabled = false
-    environment.glow_enabled = true
-    environment.glow_intensity = 0.18
+    environment.glow_enabled = false
     environment.fog_enabled = true
     environment.fog_light_color = Color(0.56, 0.66, 0.58)
     environment.fog_density = 0.006
@@ -501,8 +520,8 @@ func _create_environment() -> void:
     sun.light_energy = 1.35
     sun.light_color = Color(1.0, 0.91, 0.77)
     sun.shadow_enabled = true
-    sun.directional_shadow_max_distance = 48.0
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    sun.directional_shadow_max_distance = 32.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.shadow_bias = 0.035
     add_child(sun)
 
@@ -724,22 +743,40 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     rock.material_override = material
     target_parent.add_child(rock)
 
-func _create_grass_patch(pos: Vector3, parent: Node3D = null) -> void:
-    var patch := Node3D.new()
-    patch.position = pos
-    patch.scale = Vector3.ONE * 0.62
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color(0.16, 0.29, 0.10)
-    mat.roughness = 1.0
-    for j in range(5):
-        var blade := MeshInstance3D.new()
+func _get_grass_patch_mesh() -> ArrayMesh:
+    if grass_patch_mesh != null:
+        return grass_patch_mesh
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for blade_index in range(5):
         var blade_mesh := BoxMesh.new()
-        blade_mesh.size = Vector3(0.055, 0.48 + float(j % 3) * 0.10, 0.065)
-        blade.mesh = blade_mesh
-        blade.position = Vector3(cos(float(j) * 1.25) * 0.12, blade_mesh.size.y * 0.5, sin(float(j) * 1.25) * 0.12)
-        blade.rotation.z = sin(float(j) * 2.0) * 0.24
-        blade.material_override = mat
-        patch.add_child(blade)
+        blade_mesh.size = Vector3(0.055, 0.48 + float(blade_index % 3) * 0.10, 0.065)
+        var blade_angle := sin(float(blade_index) * 2.0) * 0.24
+        var blade_position := Vector3(cos(float(blade_index) * 1.25) * 0.12, blade_mesh.size.y * 0.5, sin(float(blade_index) * 1.25) * 0.12)
+        var blade_transform := Transform3D(Basis(Vector3(0.0, 0.0, 1.0), blade_angle), blade_position)
+        surface.append_from(blade_mesh, 0, blade_transform)
+    grass_patch_mesh = surface.commit()
+    return grass_patch_mesh
+
+func _create_grass_patch(pos: Vector3, parent: Node3D = null, batch: Array[Transform3D] = []) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = int(hash("EldoriaGrass:%0.3f:%0.3f" % [pos.x, pos.z]))
+    var rotation_y := rng.randf_range(0.0, TAU)
+    var grass_transform := Transform3D(Basis(Vector3.UP, rotation_y).scaled(Vector3.ONE * 0.62), pos)
+    if parent != null and batch != null:
+        batch.append(grass_transform)
+        return
+    var patch := MeshInstance3D.new()
+    patch.mesh = _get_grass_patch_mesh()
+    patch.position = pos
+    patch.rotation.y = rotation_y
+    patch.scale = Vector3.ONE * 0.62
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.30, 0.48, 0.16)
+    material.roughness = 1.0
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    patch.material_override = material
+    patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     (parent if parent != null else self).add_child(patch)
 
 func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
