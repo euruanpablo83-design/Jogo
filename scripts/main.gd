@@ -256,17 +256,39 @@ func _create_dirt_path(parent: Node3D) -> void:
     parent.add_child(path_mesh)
 
 
+func _biome_at(x: float, z: float) -> String:
+    if z < -105.0:
+        return "Neve"
+    if x > 105.0:
+        return "Deserto"
+    if x < -105.0:
+        return "Montanhas"
+    if z > 105.0:
+        return "Planícies"
+    return "Floresta"
+
 func _terrain_color(x: float, z: float) -> Color:
     var broad := sin(x * 0.19) * cos(z * 0.17)
     var detail := sin(x * 0.83 + z * 0.61) * cos(z * 0.72)
     var t := clampf(0.48 + broad * 0.22 + detail * 0.12, 0.0, 1.0)
-    return Color(0.52 + t * 0.22, 0.62 + t * 0.20, 0.43 + t * 0.20, 1.0)
+    var forest := Color(0.52 + t * 0.22, 0.62 + t * 0.20, 0.43 + t * 0.20, 1.0)
+    match _biome_at(x, z):
+        "Neve":
+            return Color(0.72 + t * 0.12, 0.79 + t * 0.12, 0.86 + t * 0.10, 1.0)
+        "Deserto":
+            return Color(0.64 + t * 0.20, 0.49 + t * 0.16, 0.27 + t * 0.12, 1.0)
+        "Montanhas":
+            return Color(0.39 + t * 0.18, 0.42 + t * 0.18, 0.40 + t * 0.16, 1.0)
+        "Planícies":
+            return Color(0.48 + t * 0.20, 0.62 + t * 0.18, 0.34 + t * 0.14, 1.0)
+    return forest
 
 func _terrain_height(x: float, z: float) -> float:
     var broad := sin(x * 0.075) * cos(z * 0.068) * 1.45
     var rolling := sin((x + z) * 0.15) * cos((x - z) * 0.13) * 0.42
     var detail := sin(x * 0.43 + z * 0.27) * 0.12
-    return broad + rolling + detail
+    var biome_elevation := 2.8 if _biome_at(x, z) == "Montanhas" else (0.45 if _biome_at(x, z) == "Neve" else 0.0)
+    return broad + rolling + detail + biome_elevation
 
 # Retorna a altura da superficie triangulada que o jogador realmente ve.
 # A interpolacao segue exatamente a diagonal usada na malha do terreno.
