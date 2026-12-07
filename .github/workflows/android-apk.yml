@@ -130,8 +130,15 @@ jobs:
           test -s assets/textures/Ground037.jpg
           test -s assets/textures/Rock030.jpg
 
-      - name: Import project resources
-        run: ./Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit
+      - name: Import project resources and reject script errors
+        shell: bash
+        run: |
+          set -o pipefail
+          ./Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit 2>&1 | tee godot-import.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script|ERROR: Failed to load" godot-import.log; then
+            echo "Godot reported script errors; refusing to export a broken APK."
+            exit 1
+          fi
 
       - name: Export Android APK
         run: |
