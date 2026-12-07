@@ -19,6 +19,7 @@ var mana_bar: ProgressBar
 var fireball_button: Button
 var blast_button: Button
 var blink_button: Button
+var dodge_button: Button
 var attack_button: Button
 var attack_held: bool = false
 var message_label: Label
@@ -887,6 +888,19 @@ func _create_hud() -> void:
     interact_button.pressed.connect(_on_interact_pressed)
     layer.add_child(interact_button)
 
+    dodge_button = Button.new()
+    dodge_button.text = "ROLAR / ESQUIVAR"
+    dodge_button.anchor_left = 1.0
+    dodge_button.anchor_right = 1.0
+    dodge_button.anchor_top = 1.0
+    dodge_button.anchor_bottom = 1.0
+    dodge_button.position = Vector2(-190.0, -300.0)
+    dodge_button.custom_minimum_size = Vector2(166.0, 58.0)
+    dodge_button.add_theme_font_size_override("font_size", 14)
+    dodge_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.30, 0.34, 0.95), Color(0.55, 0.82, 0.84, 0.9), 14, 2))
+    dodge_button.pressed.connect(_on_dodge_pressed)
+    layer.add_child(dodge_button)
+
     inventory_button = Button.new()
     inventory_button.text = "MOCHILA"
     inventory_button.position = Vector2(18.0, 198.0)
@@ -1002,6 +1016,10 @@ func _create_skill_button(layer: CanvasLayer, caption: String, offset: Vector2, 
     layer.add_child(button)
     return button
 
+
+func _on_dodge_pressed() -> void:
+    if is_instance_valid(hero):
+        hero.dodge()
 
 func _on_fireball_pressed() -> void:
     if is_instance_valid(hero):
