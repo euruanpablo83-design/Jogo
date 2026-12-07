@@ -161,20 +161,10 @@ jobs:
           done
 
 
-      - name: Download Wild Meadow Grass and tree PBR textures (CC0)
+      - name: Download CC0 tree bark and foliage PBR textures
         shell: bash
         run: |
           mkdir -p assets/textures /tmp/eldoria-nature-pbr
-          curl -fL --retry 3 https://cdn.meshy.ai/landing-assets/textures/grass/wild-meadow-grass/wild-meadow-grass-pbr-2k.zip -o /tmp/eldoria-nature-pbr/wild-meadow-grass.zip
-          mkdir -p /tmp/eldoria-nature-pbr/grass
-          unzip -q /tmp/eldoria-nature-pbr/wild-meadow-grass.zip -d /tmp/eldoria-nature-pbr/grass
-          grass_color="$(find /tmp/eldoria-nature-pbr/grass -type f -iname '*color*' | head -n 1)"
-          grass_normal="$(find /tmp/eldoria-nature-pbr/grass -type f -iname '*normal*' | head -n 1)"
-          grass_roughness="$(find /tmp/eldoria-nature-pbr/grass -type f -iname '*roughness*' | head -n 1)"
-          test -n "$grass_color" && test -n "$grass_normal" && test -n "$grass_roughness"
-          cp "$grass_color" assets/textures/WildMeadowGrass.jpg
-          cp "$grass_normal" assets/textures/WildMeadowGrass_normal.jpg
-          cp "$grass_roughness" assets/textures/WildMeadowGrass_roughness.jpg
           for material in Bark004 Foliage001; do
             curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_2K-JPG.zip" -o "/tmp/eldoria-nature-pbr/${material}.zip"
             mkdir -p "/tmp/eldoria-nature-pbr/${material}"
