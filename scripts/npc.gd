@@ -22,7 +22,7 @@ func _process(delta: float) -> void:
     var ground_height := _terrain_height(position.x, position.z)
     position.y = lerpf(position.y, ground_height + 0.035, minf(1.0, delta * 12.0))
     if direction.length() > 0.1:
-        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 3.0)
+        rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), delta * 3.0)
         _play_animation("Walking_A")
     else:
         _play_animation("Idle")
