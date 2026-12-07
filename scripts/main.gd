@@ -201,7 +201,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
     var grass_transforms: Array[Transform3D] = []
-    for i in range(22):
+    for i in range(16):
         var local := Vector3(rng.randf_range(-14.5, 14.5), 0.0, rng.randf_range(-14.5, 14.5))
         local.y = _terrain_height(chunk.position.x + local.x, chunk.position.z + local.z)
         if local.length() < 4.0 and coord == Vector2i.ZERO:
