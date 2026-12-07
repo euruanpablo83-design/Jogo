@@ -195,7 +195,29 @@ func _generate_chunk(coord: Vector2i) -> void:
         if local.length() < 4.0 and coord == Vector2i.ZERO:
             continue
         var roll := rng.randf()
-        if roll < 0.43:
+        var biome_name := _biome_at(chunk.position.x + local.x, chunk.position.z + local.z)
+        if biome_name == "Deserto":
+            if roll < 0.18:
+                _create_rock(local, chunk)
+            elif roll < 0.34:
+                _create_bush(local, chunk)
+            else:
+                _create_grass_patch(local, chunk)
+        elif biome_name == "Montanhas":
+            if roll < 0.16:
+                _create_tree(local, chunk)
+            elif roll < 0.72:
+                _create_rock(local, chunk)
+            else:
+                _create_grass_patch(local, chunk)
+        elif biome_name == "Planícies":
+            if roll < 0.18:
+                _create_tree(local, chunk)
+            elif roll < 0.36:
+                _create_bush(local, chunk)
+            else:
+                _create_grass_patch(local, chunk)
+        elif roll < 0.43:
             _create_tree(local, chunk)
         elif roll < 0.68:
             _create_bush(local, chunk)
