@@ -16,6 +16,8 @@ var xp_label: Label
 var xp_bar: ProgressBar
 var mana_label: Label
 var mana_bar: ProgressBar
+var world_info_label: Label
+var world_info_timer: float = 0.0
 var fireball_button: Button
 var blast_button: Button
 var blink_button: Button
@@ -75,6 +77,10 @@ func _process(delta: float) -> void:
         _update_chunks(false)
     if is_instance_valid(hero) and is_instance_valid(camera):
         _update_interaction_prompt()
+        world_info_timer -= delta
+        if world_info_timer <= 0.0:
+            world_info_timer = 0.5
+            _refresh_world_info()
         if is_instance_valid(move_joystick):
             hero.move_input = move_joystick.value
         if is_instance_valid(attack_button):
@@ -825,7 +831,7 @@ func _create_hud() -> void:
     # Painel de status compacto, com barras legiveis em telas pequenas.
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
-    panel.custom_minimum_size = Vector2(286.0, 178.0)
+    panel.custom_minimum_size = Vector2(286.0, 198.0)
     panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
     layer.add_child(panel)
     var info := VBoxContainer.new()
@@ -859,6 +865,11 @@ func _create_hud() -> void:
     mana_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
     mana_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.24, 0.43, 0.92, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
     info.add_child(mana_bar)
+
+    world_info_label = Label.new()
+    world_info_label.add_theme_font_size_override("font_size", 11)
+    world_info_label.add_theme_color_override("font_color", Color(0.70, 0.83, 0.78))
+    info.add_child(world_info_label)
 
     level_label = Label.new()
     level_label.add_theme_font_size_override("font_size", 15)
@@ -1271,6 +1282,17 @@ func _on_experience_changed(current: int, needed: int, current_level: int) -> vo
     if is_instance_valid(xp_bar):
         xp_bar.max_value = needed
         xp_bar.value = current
+
+
+func _refresh_world_info() -> void:
+    if not is_instance_valid(world_info_label) or not is_instance_valid(hero):
+        return
+    var enemy_count := 0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if is_instance_valid(enemy) and not enemy.get("defeated") and enemy.global_position.distance_to(hero.global_position) < 45.0:
+            enemy_count += 1
+    var biome := _biome_at(hero.global_position.x, hero.global_position.z)
+    world_info_label.text = "X %.0f  Z %.0f  •  %s  •  Inimigos: %d" % [hero.global_position.x, hero.global_position.z, biome, enemy_count]
 
 func _refresh_hud() -> void:
     _on_health_changed(hero.health, hero.max_health)
