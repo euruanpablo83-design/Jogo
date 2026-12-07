@@ -39,7 +39,7 @@ func _physics_process(delta: float) -> void:
     var offset := player.global_position - global_position
     offset.y = 0.0
     var distance := offset.length()
-    if distance > 1.35 and distance < 13.0 and not attack_busy:
+    if distance > 1.35 and distance < 26.0 and not attack_busy:
         var direction := offset.normalized()
         velocity.x = direction.x * move_speed
         velocity.z = direction.z * move_speed
