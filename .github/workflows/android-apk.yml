@@ -125,11 +125,11 @@ jobs:
           mapfile -t png_files < <(find /tmp/kenney-ui/unpacked -type f -iname '*.png' | sort)
           test ${#png_files[@]} -ge 2
           echo "Kenney UI PNG candidates:"
-          printf '%s\\n' "${png_files[@]:0:30}"
+          printf '%s\n' "${png_files[@]:0:30}"
           panel_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*panel*.png' | sort | head -n 1)"
           button_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*.png' ! -iname '*pressed*' | sort | head -n 1)"
           pressed_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*pressed*.png' | sort | head -n 1)"
-          font_file="$(find /tmp/kenney-ui/unpacked -type f \\( -iname '*.ttf' -o -iname '*.otf' \\) | sort | head -n 1)"
+          font_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*.ttf' | sort | head -n 1)"
           if [ -z "$panel_file" ]; then panel_file="${png_files[0]}"; fi
           if [ -z "$button_file" ]; then button_file="${png_files[1]}"; fi
           cp "$panel_file" assets/ui/panel.png
