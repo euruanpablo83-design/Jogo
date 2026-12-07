@@ -54,5 +54,4 @@ func _explode() -> void:
             enemy.take_damage(damage, global_position)
     var burst := create_tween()
     burst.tween_property(visual, "scale", Vector3(3.2, 3.2, 3.2), 0.12)
-    burst.parallel().tween_property(visual, "modulate:a", 0.0, 0.12)
     burst.tween_callback(queue_free)
