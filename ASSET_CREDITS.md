@@ -29,7 +29,7 @@ Os modelos são usados como conteúdo do jogo, não como pacote independente de 
 - `assets/textures/Ground037.jpg`: Ground 037, terra úmida e musgo usada no caminho. https://ambientcg.com/view?id=Ground037
 - `assets/textures/Rock030.jpg`: Rock 030, superfície rochosa usada em pedras. https://ambientcg.com/view?id=Rock030
 - Licença dos três materiais: CC0 1.0 Universal. https://docs.ambientcg.com/license/
-- Os pacotes são baixados em resolução 1K durante a compilação e apenas os mapas de cor JPG são incluídos no APK.
+- Os pacotes são baixados em resolução 2K durante a compilação. O APK inclui os mapas JPG de cor, normal OpenGL e rugosidade para os três materiais.
 
 ## Árvores e vegetação — Quaternius
 - Arquivos: `assets/nature/*.glb` (CommonTree_1, CommonTree_3, BirchTree_2, PineTree_1).
