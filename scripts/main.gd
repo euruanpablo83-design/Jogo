@@ -922,9 +922,13 @@ func _create_hud() -> void:
     inventory_panel.visible = false
     inventory_panel.add_theme_stylebox_override("panel", _make_ui_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
     layer.add_child(inventory_panel)
+    var inventory_scroll := ScrollContainer.new()
+    inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    inventory_panel.add_child(inventory_scroll)
     var inventory_box := VBoxContainer.new()
-    inventory_box.add_theme_constant_override("separation", 10)
-    inventory_panel.add_child(inventory_box)
+    inventory_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inventory_box.add_theme_constant_override("separation", 8)
+    inventory_scroll.add_child(inventory_box)
     var inventory_title := Label.new()
     inventory_title.text = "MOCHILA E OFÍCIO"
     inventory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
