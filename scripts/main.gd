@@ -858,11 +858,11 @@ func _create_hud() -> void:
     layer.add_child(interact_button)
 
     fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 88.0), Color(0.62, 0.19, 0.10))
-    fireball_button.pressed.connect(func(): if is_instance_valid(hero): hero.cast_fireball())
+    fireball_button.pressed.connect(_on_fireball_pressed)
     blast_button = _create_skill_button(layer, "E\nEXPLOSÃO", Vector2(-104.0, 158.0), Color(0.25, 0.20, 0.62))
-    blast_button.pressed.connect(func(): if is_instance_valid(hero): hero.cast_arcane_blast())
+    blast_button.pressed.connect(_on_blast_pressed)
     blink_button = _create_skill_button(layer, "R\nPULO", Vector2(-104.0, 228.0), Color(0.12, 0.39, 0.48))
-    blink_button.pressed.connect(func(): if is_instance_valid(hero): hero.cast_blink())
+    blink_button.pressed.connect(_on_blink_pressed)
 
     dialogue_panel = PanelContainer.new()
     dialogue_panel.anchor_left = 0.5
@@ -911,6 +911,19 @@ func _create_skill_button(layer: CanvasLayer, caption: String, offset: Vector2, 
     button.focus_mode = Control.FOCUS_NONE
     layer.add_child(button)
     return button
+
+
+func _on_fireball_pressed() -> void:
+    if is_instance_valid(hero):
+        hero.cast_fireball()
+
+func _on_blast_pressed() -> void:
+    if is_instance_valid(hero):
+        hero.cast_arcane_blast()
+
+func _on_blink_pressed() -> void:
+    if is_instance_valid(hero):
+        hero.cast_blink()
 
 func _refresh_skill_buttons() -> void:
     if not is_instance_valid(hero):
