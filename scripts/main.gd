@@ -923,27 +923,27 @@ func _create_hud() -> void:
     inventory_box.add_child(inventory_label)
     var craft_health := Button.new()
     craft_health.text = "CRIAR POÇÃO DE VIDA  (2 ERVAS + 1 ESSÊNCIA)"
-    craft_health.pressed.connect(func(): if is_instance_valid(hero): hero.craft_item("health_potion"))
+    craft_health.pressed.connect(_on_craft_health)
     inventory_box.add_child(craft_health)
     var craft_mana := Button.new()
     craft_mana.text = "CRIAR POÇÃO DE MANA  (2 ERVAS + 2 PEDRAS)"
-    craft_mana.pressed.connect(func(): if is_instance_valid(hero): hero.craft_item("mana_potion"))
+    craft_mana.pressed.connect(_on_craft_mana)
     inventory_box.add_child(craft_mana)
     var craft_sword := Button.new()
     craft_sword.text = "CRIAR ESPADA REFORÇADA  (4 MADEIRAS + 5 FERROS)"
-    craft_sword.pressed.connect(func(): if is_instance_valid(hero): hero.craft_item("iron_sword"))
+    craft_sword.pressed.connect(_on_craft_sword)
     inventory_box.add_child(craft_sword)
     var use_health := Button.new()
     use_health.text = "USAR POÇÃO DE VIDA"
-    use_health.pressed.connect(func(): if is_instance_valid(hero): hero.use_item("Poção de Vida"))
+    use_health.pressed.connect(_on_use_health)
     inventory_box.add_child(use_health)
     var use_mana := Button.new()
     use_mana.text = "USAR POÇÃO DE MANA"
-    use_mana.pressed.connect(func(): if is_instance_valid(hero): hero.use_item("Poção de Mana"))
+    use_mana.pressed.connect(_on_use_mana)
     inventory_box.add_child(use_mana)
     var close_inventory := Button.new()
     close_inventory.text = "FECHAR"
-    close_inventory.pressed.connect(func(): inventory_panel.visible = false)
+    close_inventory.pressed.connect(_close_inventory)
     inventory_box.add_child(close_inventory)
     _on_inventory_changed(hero.inventory)
 
@@ -981,7 +981,7 @@ func _create_hud() -> void:
     dialogue_box.add_child(dialogue_label)
     var close_dialogue := Button.new()
     close_dialogue.text = "FECHAR"
-    close_dialogue.pressed.connect(func(): dialogue_panel.visible = false)
+    close_dialogue.pressed.connect(_close_dialogue)
     dialogue_box.add_child(close_dialogue)
 
 
@@ -1075,6 +1075,35 @@ func _update_interaction_prompt() -> void:
         interact_button.visible = (is_instance_valid(nearby_npc) or is_instance_valid(nearby_chest)) and not dialogue_panel.visible
 
 
+
+func _on_craft_health() -> void:
+    if is_instance_valid(hero):
+        hero.craft_item("health_potion")
+
+func _on_craft_mana() -> void:
+    if is_instance_valid(hero):
+        hero.craft_item("mana_potion")
+
+func _on_craft_sword() -> void:
+    if is_instance_valid(hero):
+        hero.craft_item("iron_sword")
+
+func _on_use_health() -> void:
+    if is_instance_valid(hero):
+        hero.use_item("Poção de Vida")
+
+func _on_use_mana() -> void:
+    if is_instance_valid(hero):
+        hero.use_item("Poção de Mana")
+
+func _close_inventory() -> void:
+    if is_instance_valid(inventory_panel):
+        inventory_panel.visible = false
+
+func _close_dialogue() -> void:
+    if is_instance_valid(dialogue_panel):
+        dialogue_panel.visible = false
+
 func _toggle_inventory() -> void:
     if not is_instance_valid(inventory_panel):
         return
@@ -1096,7 +1125,7 @@ func _on_inventory_changed(items: Dictionary) -> void:
 
 func _on_interact_pressed() -> void:
     if is_instance_valid(nearby_chest):
-        message_label.text = nearby_chest.open(hero)
+        message_label.text = str(nearby_chest.call("open", hero))
         nearby_chest = null
         interact_button.visible = false
         return
