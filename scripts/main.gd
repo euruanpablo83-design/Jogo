@@ -158,8 +158,8 @@ func _generate_chunk(coord: Vector2i) -> void:
     ground_mesh.mesh = terrain_mesh
     var terrain_material := StandardMaterial3D.new()
     terrain_material.vertex_color_use_as_albedo = true
-    terrain_material.albedo_texture = load("res://assets/textures/Grass001.jpg")
-    _apply_pbr_maps(terrain_material, "Grass001")
+    terrain_material.albedo_texture = load("res://assets/textures/WildMeadowGrass.jpg")
+    _apply_pbr_maps(terrain_material, "WildMeadowGrass")
     terrain_material.uv1_scale = Vector3.ONE
     terrain_material.roughness = 1.0
     terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -315,16 +315,16 @@ func _terrain_color(x: float, z: float) -> Color:
     var broad := sin(x * 0.19) * cos(z * 0.17)
     var detail := sin(x * 0.83 + z * 0.61) * cos(z * 0.72)
     var t := clampf(0.48 + broad * 0.22 + detail * 0.12, 0.0, 1.0)
-    var forest := Color(0.52 + t * 0.22, 0.62 + t * 0.20, 0.43 + t * 0.20, 1.0)
+    var forest := Color(0.88 + t * 0.08, 0.91 + t * 0.07, 0.82 + t * 0.10, 1.0)
     match _biome_at(x, z):
         "Neve":
-            return Color(0.72 + t * 0.12, 0.79 + t * 0.12, 0.86 + t * 0.10, 1.0)
+            return Color(0.94, 0.97, 1.0, 1.0)
         "Deserto":
-            return Color(0.64 + t * 0.20, 0.49 + t * 0.16, 0.27 + t * 0.12, 1.0)
+            return Color(1.0, 0.88, 0.68, 1.0)
         "Montanhas":
-            return Color(0.39 + t * 0.18, 0.42 + t * 0.18, 0.40 + t * 0.16, 1.0)
+            return Color(0.78, 0.80, 0.78, 1.0)
         "Planícies":
-            return Color(0.48 + t * 0.20, 0.62 + t * 0.18, 0.34 + t * 0.14, 1.0)
+            return Color(0.91, 0.98, 0.78, 1.0)
     return forest
 
 func _terrain_height(x: float, z: float) -> float:
@@ -608,6 +608,7 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
         var model := packed.instantiate() as Node3D
         if model != null:
             tree_root.add_child(model)
+            _apply_tree_surface_textures(model)
             var bounds := _scene_mesh_bounds(model, model)
             var horizontal_size := maxf(bounds.size.x, bounds.size.z)
             if bounds.size.y > 0.25 and horizontal_size > 0.15:
@@ -646,6 +647,43 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
         crown.material_override = foliage
         tree_root.add_child(crown)
     tree_parent.add_child(tree_root)
+
+
+func _apply_tree_surface_textures(root: Node) -> void:
+    var bark := StandardMaterial3D.new()
+    bark.albedo_texture = load("res://assets/textures/TreeBark.jpg") as Texture2D
+    bark.normal_enabled = true
+    bark.normal_texture = load("res://assets/textures/TreeBark_normal.jpg") as Texture2D
+    bark.roughness_texture = load("res://assets/textures/TreeBark_roughness.jpg") as Texture2D
+    bark.roughness = 0.96
+    bark.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    var leaves := StandardMaterial3D.new()
+    leaves.albedo_texture = load("res://assets/textures/TreeFoliage.jpg") as Texture2D
+    leaves.roughness = 0.88
+    leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
+    leaves.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    _assign_tree_materials_recursive(root, bark, leaves)
+
+func _assign_tree_materials_recursive(node: Node, bark: StandardMaterial3D, leaves: StandardMaterial3D) -> void:
+    if node is MeshInstance3D:
+        var mesh_node := node as MeshInstance3D
+        var label := (String(mesh_node.name) + " " + String(mesh_node.mesh.resource_name if mesh_node.mesh != null else "")).to_lower()
+        var has_leaf_name := label.contains("leaf") or label.contains("leaves") or label.contains("foliage") or label.contains("crown")
+        var has_bark_name := label.contains("bark") or label.contains("trunk") or label.contains("wood")
+        if mesh_node.mesh != null:
+            for surface in range(mesh_node.mesh.get_surface_count()):
+                var source_material := mesh_node.get_active_material(surface)
+                var material_name := source_material.resource_name.to_lower() if source_material != null else ""
+                if material_name.contains("leaf") or material_name.contains("foliage"):
+                    has_leaf_name = true
+                elif material_name.contains("bark") or material_name.contains("trunk") or material_name.contains("wood"):
+                    has_bark_name = true
+            if has_leaf_name:
+                mesh_node.material_override = leaves
+            elif has_bark_name:
+                mesh_node.material_override = bark
+    for child in node.get_children():
+        _assign_tree_materials_recursive(child, bark, leaves)
 
 func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     var target_parent := parent if parent != null else self
