@@ -27,7 +27,7 @@ var loaded_chunks: Dictionary = {}
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
 var spawn_rng := RandomNumberGenerator.new()
-const MAX_HOSTILES: int = 5
+const MAX_HOSTILES: int = 7
 const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
@@ -181,11 +181,12 @@ func _generate_chunk(coord: Vector2i) -> void:
         hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
         if hill_pos.length() > 7.0:
             _create_terrain_hill(hill_pos, rng, chunk)
-    if rng.randf() < 0.34:
-        var building_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
-        building_pos.y = _terrain_height(chunk.position.x + building_pos.x, chunk.position.z + building_pos.z)
-        if building_pos.length() > 8.0 or coord != Vector2i.ZERO:
-            _create_ruin(building_pos, chunk, rng)
+    if coord == Vector2i.ZERO:
+        _create_village(chunk)
+    elif rng.randf() < 0.08:
+        var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
+        ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
+        _create_ruin(ruin_pos, chunk, rng)
     for i in range(30):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
@@ -279,6 +280,20 @@ func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node
     hill.material_override = material
     parent.add_child(hill)
 
+func _create_village(parent: Node3D) -> void:
+    # Vila inicial fixa, distribuida ao redor do caminho e fora do ponto de spawn.
+    var specs := [
+        ["res://assets/village/House_1.glb", Vector2(-9.0, -8.0), 0.25, 1.0],
+        ["res://assets/village/House_2.glb", Vector2(9.0, -8.0), -0.25, 1.0],
+        ["res://assets/village/Inn.glb", Vector2(-9.0, 9.0), 0.0, 1.0],
+        ["res://assets/village/Blacksmith.glb", Vector2(9.0, 9.0), PI, 1.0],
+        ["res://assets/village/MarketStand_1.glb", Vector2(-3.8, 6.0), 0.2, 0.85],
+        ["res://assets/village/Well.glb", Vector2(4.0, 5.5), 0.0, 0.85]
+    ]
+    for spec in specs:
+        _place_building(str(spec[0]), spec[1], float(spec[2]), float(spec[3]), parent)
+
+
 func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> void:
     var choices := [
         "res://assets/village/House_1.glb",
@@ -293,6 +308,10 @@ func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> v
         "res://assets/village/Bell_Tower.glb"
     ]
     var path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    _place_building(path, Vector2(pos.x, pos.z), rng.randf_range(0.0, TAU), 1.0, parent)
+
+
+func _place_building(path: String, local_xz: Vector2, rotation_y: float, scale_factor: float, parent: Node3D) -> void:
     if not ResourceLoader.exists(path):
         return
     var packed := load(path) as PackedScene
@@ -301,13 +320,27 @@ func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> v
     var structure := packed.instantiate() as Node3D
     if structure == null:
         return
-    structure.position = pos
-    structure.rotation.y = rng.randf_range(0.0, TAU)
-    var s := 1.0
-    if "MarketStand" in path or "Well" in path:
-        s = 0.85
-    structure.scale = Vector3.ONE * s
+    structure.position = Vector3(
+        local_xz.x,
+        _terrain_mesh_height(parent.position.x + local_xz.x, parent.position.z + local_xz.y),
+        local_xz.y
+    )
+    structure.rotation.y = rotation_y
+    structure.scale = Vector3.ONE * scale_factor
     parent.add_child(structure)
+
+    # Collider aproximado pelo volume real dos meshes do modelo importado.
+    var bounds := _scene_mesh_bounds(structure, structure)
+    if bounds.size.x > 0.4 and bounds.size.z > 0.4 and bounds.size.y > 0.4:
+        var building_body := StaticBody3D.new()
+        building_body.name = "BuildingCollision"
+        structure.add_child(building_body)
+        var collision := CollisionShape3D.new()
+        var box := BoxShape3D.new()
+        box.size = Vector3(maxf(bounds.size.x, 0.8), maxf(bounds.size.y, 1.0), maxf(bounds.size.z, 0.8))
+        collision.shape = box
+        collision.position = bounds.position + bounds.size * 0.5
+        building_body.add_child(collision)
 
 func _spawn_village_npcs() -> void:
     var models := [
@@ -593,9 +626,18 @@ func _maintain_population() -> void:
     if not is_instance_valid(hero):
         return
     var hostiles := get_tree().get_nodes_in_group("enemies")
-    var wildlife := get_tree().get_nodes_in_group("wildlife")
-    if hostiles.size() < MAX_HOSTILES:
+    var living_hostiles := 0
+    for enemy in hostiles:
+        if not is_instance_valid(enemy):
+            continue
+        if enemy.global_position.distance_to(hero.global_position) > 48.0:
+            enemy.queue_free()
+            continue
+        if not enemy.get("defeated"):
+            living_hostiles += 1
+    if living_hostiles < MAX_HOSTILES:
         _spawn_hostile()
+    var wildlife := get_tree().get_nodes_in_group("wildlife")
     if wildlife.size() < MAX_WILDLIFE:
         _spawn_wildlife()
 
@@ -603,7 +645,7 @@ func _random_spawn_position(min_distance: float, max_distance: float) -> Vector3
     var angle := spawn_rng.randf_range(0.0, TAU)
     var distance := spawn_rng.randf_range(min_distance, max_distance)
     var point := hero.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-    point.y = _terrain_height(point.x, point.z)
+    point.y = _terrain_mesh_height(point.x, point.z)
     return point
 
 func _spawn_hostile() -> void:
@@ -639,7 +681,7 @@ func _spawn_hostile() -> void:
         enemy.experience_reward = 70
         enemy.model_path = "res://assets/monsters/Bat.glb"
         enemy.scale = Vector3(0.8, 0.8, 0.8)
-    enemy.position = _random_spawn_position(12.0, 18.0)
+    enemy.position = _random_spawn_position(9.0, 12.0)
     add_child(enemy)
 
 func _spawn_wildlife() -> void:
