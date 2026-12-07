@@ -798,16 +798,47 @@ func _spawn_enemies() -> void:
     for i in range(2):
         _spawn_wildlife()
 
+func _count_living_hostiles() -> int:
+    var living := 0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if not is_instance_valid(enemy):
+            continue
+        if enemy.get("defeated") == false:
+            living += 1
+    return living
+
 func _spawn_enemy_camps() -> void:
     if not is_instance_valid(hero):
         return
-    # Tres acampamentos separados; cada um contem um pequeno grupo de inimigos.
-    var camp_sizes := [2, 3, 2]
+    # Evita duplicar uma onda caso o temporizador e a manutencao coincidam.
+    if _count_living_hostiles() > 0:
+        return
+
+    # Tres grupos pequenos, separados entre si e espalhados ao redor do jogador.
+    # Cada grupo surge a uma distancia de exploracao, nunca junto ao spawn.
+    var camp_sizes := [2, 2, 3]
+    var camp_centers: Array[Vector3] = []
     for camp_index in range(camp_sizes.size()):
-        var center := _random_spawn_position(24.0, 38.0)
+        var center := Vector3.ZERO
+        var valid_center := false
+        for attempt in range(18):
+            center = _random_spawn_position(28.0, 48.0)
+            valid_center = true
+            for previous_center in camp_centers:
+                if center.distance_to(previous_center) < 13.0:
+                    valid_center = false
+                    break
+            if valid_center:
+                break
+        if not valid_center and not camp_centers.is_empty():
+            var fallback_angle := spawn_rng.randf_range(0.0, TAU)
+            center = hero.global_position + Vector3(cos(fallback_angle), 0.0, sin(fallback_angle)) * spawn_rng.randf_range(34.0, 46.0)
+            center.y = _terrain_mesh_height(center.x, center.z)
+        camp_centers.append(center)
+
         for member_index in range(camp_sizes[camp_index]):
             var angle := spawn_rng.randf_range(0.0, TAU)
-            var spread := spawn_rng.randf_range(1.8, 4.0)
+            var spread := spawn_rng.randf_range(1.5, 4.5)
             var point := center + Vector3(cos(angle) * spread, 0.0, sin(angle) * spread)
             point.y = _terrain_mesh_height(point.x, point.z)
             _spawn_hostile_at(point)
@@ -815,20 +846,20 @@ func _spawn_enemy_camps() -> void:
 func _maintain_population() -> void:
     if not is_instance_valid(hero):
         return
-    var hostiles := get_tree().get_nodes_in_group("enemies")
-    var living_hostiles := 0
-    for enemy in hostiles:
+
+    # Limpa apenas inimigos que ficaram muito para tras; a distancia maior evita
+    # apagar acampamentos enquanto o jogador ainda esta explorando a regiao.
+    for enemy in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(enemy):
             continue
-        if enemy.global_position.distance_to(hero.global_position) > 58.0:
+        if enemy.global_position.distance_to(hero.global_position) > 76.0:
             enemy.queue_free()
-            continue
-        if not enemy.get("defeated"):
-            living_hostiles += 1
-    # Nao cria inimigos individualmente. O mapa so recebe novos acampamentos
-    # quando todos os inimigos do ciclo atual forem derrotados/removidos.
-    if living_hostiles == 0 and hostile_respawn_timer < 0.0:
+
+    # O ciclo so reinicia quando nao resta nenhum inimigo vivo.
+    # O temporizador e armado uma unica vez e aguarda entre 60 e 120 segundos.
+    if _count_living_hostiles() == 0 and hostile_respawn_timer < 0.0:
         hostile_respawn_timer = spawn_rng.randf_range(60.0, 120.0)
+
     var wildlife := get_tree().get_nodes_in_group("wildlife")
     if wildlife.size() < MAX_WILDLIFE:
         _spawn_wildlife()
