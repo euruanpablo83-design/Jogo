@@ -206,10 +206,9 @@ func cast_fireball() -> void:
     var forward := -global_transform.basis.z
     forward.y = 0.0
     forward = forward.normalized()
-    projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0) + forward * 1.0
     get_tree().current_scene.add_child(projectile)
     projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0) + forward * 1.0
-    projectile.configure(forward, 34 + level * 2)
+    projectile.call("configure", forward, 34 + level * 2)
     spell_message.emit("Bola de fogo lançada!")
 
 func cast_arcane_blast() -> void:
