@@ -206,7 +206,7 @@ func _build_character() -> void:
     body_visual.name = "AnimatedBody"
     add_child(body_visual)
 
-    var imported_path := "res://assets/npcs/Knight.glb"
+    var imported_path := ""
     if ResourceLoader.exists(imported_path):
         var imported_scene := load(imported_path) as PackedScene
         if imported_scene != null:
