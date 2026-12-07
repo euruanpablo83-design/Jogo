@@ -5,6 +5,7 @@ signal health_changed(current: int, maximum: int)
 signal experience_changed(current: int, needed: int, level: int)
 signal mana_changed(current: int, maximum: int)
 signal spell_message(message: String)
+signal inventory_changed(items: Dictionary)
 
 @export var move_speed: float = 5.5
 @export var max_health: int = 120
@@ -17,6 +18,8 @@ var fireball_cooldown: float = 0.0
 var blast_cooldown: float = 0.0
 var blink_cooldown: float = 0.0
 var mana_regen_timer: float = 0.0
+var inventory: Dictionary = {"Madeira": 0, "Pedra": 0, "Erva": 0, "Minério de Ferro": 0, "Essência de Slime": 0, "Poção de Vida": 2, "Poção de Mana": 1}
+var equipment: Dictionary = {"Arma": "Espada de Ferro", "Armadura": "Roupa de Viajante", "Escudo": "Nenhum", "Anel": "Nenhum"}
 
 var health: int = 112
 var experience: int = 50
@@ -49,6 +52,7 @@ func _ready() -> void:
     health_changed.emit(health, max_health)
     experience_changed.emit(experience, level * 100, level)
     mana_changed.emit(int(mana), max_mana)
+    inventory_changed.emit(inventory.duplicate())
 
 func _physics_process(delta: float) -> void:
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
@@ -176,6 +180,72 @@ func _resolve_attack_hit() -> void:
             combo_bonus = 11
         best_target.take_damage(attack_damage + combo_bonus, global_position)
 
+
+
+func add_item(item_name: String, amount: int = 1) -> void:
+    if amount <= 0:
+        return
+    inventory[item_name] = int(inventory.get(item_name, 0)) + amount
+    inventory_changed.emit(inventory.duplicate())
+
+func remove_item(item_name: String, amount: int = 1) -> bool:
+    var available := int(inventory.get(item_name, 0))
+    if amount <= 0 or available < amount:
+        return false
+    inventory[item_name] = available - amount
+    inventory_changed.emit(inventory.duplicate())
+    return true
+
+func use_item(item_name: String) -> bool:
+    if int(inventory.get(item_name, 0)) <= 0:
+        return false
+    match item_name:
+        "Poção de Vida":
+            if health >= max_health:
+                return false
+            remove_item(item_name)
+            health = mini(max_health, health + 55)
+            health_changed.emit(health, max_health)
+            spell_message.emit("Poção de vida usada")
+            return true
+        "Poção de Mana":
+            if mana >= float(max_mana):
+                return false
+            remove_item(item_name)
+            mana = minf(float(max_mana), mana + 55.0)
+            mana_changed.emit(int(mana), max_mana)
+            spell_message.emit("Poção de mana usada")
+            return true
+    return false
+
+func craft_item(recipe_id: String) -> bool:
+    var requirements: Dictionary = {}
+    var result_name := ""
+    var result_amount := 1
+    match recipe_id:
+        "health_potion":
+            requirements = {"Erva": 2, "Essência de Slime": 1}
+            result_name = "Poção de Vida"
+        "mana_potion":
+            requirements = {"Erva": 2, "Pedra": 2}
+            result_name = "Poção de Mana"
+        "iron_sword":
+            requirements = {"Madeira": 4, "Minério de Ferro": 5}
+            result_name = "Espada Reforçada"
+        "iron_armor":
+            requirements = {"Madeira": 3, "Minério de Ferro": 8}
+            result_name = "Armadura de Ferro"
+        _:
+            return false
+    for item_name in requirements:
+        if int(inventory.get(item_name, 0)) < int(requirements[item_name]):
+            spell_message.emit("Materiais insuficientes")
+            return false
+    for item_name in requirements:
+        remove_item(item_name, int(requirements[item_name]))
+    add_item(result_name, result_amount)
+    spell_message.emit("Criado: " + result_name)
+    return true
 
 func _unhandled_input(event: InputEvent) -> void:
     if not (event is InputEventKey) or not event.pressed or event.echo:
