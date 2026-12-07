@@ -160,6 +160,41 @@ jobs:
             test -s "assets/textures/${material}_roughness.jpg"
           done
 
+
+      - name: Download Wild Meadow Grass and tree PBR textures (CC0)
+        shell: bash
+        run: |
+          mkdir -p assets/textures /tmp/eldoria-nature-pbr
+          curl -fL --retry 3 https://cdn.meshy.ai/landing-assets/textures/grass/wild-meadow-grass/wild-meadow-grass-pbr-2k.zip -o /tmp/eldoria-nature-pbr/wild-meadow-grass.zip
+          mkdir -p /tmp/eldoria-nature-pbr/grass
+          unzip -q /tmp/eldoria-nature-pbr/wild-meadow-grass.zip -d /tmp/eldoria-nature-pbr/grass
+          grass_color="$(find /tmp/eldoria-nature-pbr/grass -type f -iname '*color*' | head -n 1)"
+          grass_normal="$(find /tmp/eldoria-nature-pbr/grass -type f -iname '*normal*' | head -n 1)"
+          grass_roughness="$(find /tmp/eldoria-nature-pbr/grass -type f -iname '*roughness*' | head -n 1)"
+          test -n "$grass_color" && test -n "$grass_normal" && test -n "$grass_roughness"
+          cp "$grass_color" assets/textures/WildMeadowGrass.jpg
+          cp "$grass_normal" assets/textures/WildMeadowGrass_normal.jpg
+          cp "$grass_roughness" assets/textures/WildMeadowGrass_roughness.jpg
+          for material in Bark004 Foliage001; do
+            curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_2K-JPG.zip" -o "/tmp/eldoria-nature-pbr/${material}.zip"
+            mkdir -p "/tmp/eldoria-nature-pbr/${material}"
+            unzip -q "/tmp/eldoria-nature-pbr/${material}.zip" -d "/tmp/eldoria-nature-pbr/${material}"
+            color_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_Color.jpg' | head -n 1)"
+            normal_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_NormalGL.jpg' | head -n 1)"
+            roughness_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_Roughness.jpg' | head -n 1)"
+            test -n "$color_map" && test -n "$normal_map" && test -n "$roughness_map"
+            target="TreeBark"
+            if [ "$material" = "Foliage001" ]; then target="TreeFoliage"; fi
+            cp "$color_map" "assets/textures/${target}.jpg"
+            if [ "$target" = "TreeBark" ]; then
+              cp "$normal_map" "assets/textures/${target}_normal.jpg"
+              cp "$roughness_map" "assets/textures/${target}_roughness.jpg"
+            fi
+          done
+          test -s assets/textures/WildMeadowGrass.jpg
+          test -s assets/textures/TreeBark.jpg
+          test -s assets/textures/TreeFoliage.jpg
+
       - name: Import project resources and reject script errors
         shell: bash
         run: |
