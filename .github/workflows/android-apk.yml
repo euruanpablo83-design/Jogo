@@ -181,7 +181,7 @@ jobs:
               cp "$roughness_map" "assets/textures/${target}_roughness.jpg"
             fi
           done
-          test -s assets/textures/WildMeadowGrass.jpg
+          test -s assets/textures/Grass001.jpg
           test -s assets/textures/TreeBark.jpg
           test -s assets/textures/TreeFoliage.jpg
 
