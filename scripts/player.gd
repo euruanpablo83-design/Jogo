@@ -457,7 +457,7 @@ func _build_character() -> void:
     body_visual.scale = Vector3.ONE
     add_child(body_visual)
 
-    var imported_path := ""
+    var imported_path := "res://assets/npcs/Knight.glb"
     if ResourceLoader.exists(imported_path):
         var imported_scene := load(imported_path) as PackedScene
         if imported_scene != null:
