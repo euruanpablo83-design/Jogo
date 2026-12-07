@@ -49,7 +49,6 @@ func _input(event: InputEvent) -> void:
         var local_position: Vector2 = inverse * event.position
         _update_value(local_position - size * 0.5)
         get_viewport().set_input_as_handled()
-)
 
 func _update_value(offset: Vector2) -> void:
     var active_radius := minf(radius, minf(size.x, size.y) * 0.40)
