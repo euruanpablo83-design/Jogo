@@ -66,6 +66,8 @@ func _process(delta: float) -> void:
             hero.move_input = move_joystick.value
         if is_instance_valid(attack_button):
             attack_button.modulate = Color.WHITE if hero.attack_cooldown <= 0.0 else Color(0.68, 0.74, 0.80, 0.88)
+        if attack_held and hero.attack_cooldown <= 0.0 and not hero.attacking:
+            hero.attack()
         hero.camera_yaw = camera_yaw
         var target := hero.global_position + Vector3(0.0, 0.8, 0.0)
         var horizontal := cos(camera_pitch) * camera_distance
@@ -813,7 +815,8 @@ func _create_hud() -> void:
     attack_button.add_theme_stylebox_override("pressed", _make_ui_style(Color(0.30, 0.07, 0.06, 1.0), Color(1.0, 0.83, 0.62, 1.0), 18, 2))
     attack_button.add_theme_stylebox_override("focus", _make_ui_style(Color(0.48, 0.12, 0.10, 0.96), Color(0.96, 0.58, 0.34, 0.95), 18, 2))
     attack_button.focus_mode = Control.FOCUS_NONE
-    attack_button.pressed.connect(_on_attack_pressed)
+    attack_button.button_down.connect(_on_attack_button_down)
+    attack_button.button_up.connect(_on_attack_button_up)
     layer.add_child(attack_button)
 
     interact_button = Button.new()
@@ -904,9 +907,13 @@ func _on_interact_pressed() -> void:
     dialogue_panel.visible = true
     interact_button.visible = false
 
-func _on_attack_pressed() -> void:
+func _on_attack_button_down() -> void:
+    attack_held = true
     if is_instance_valid(hero):
         hero.attack()
+
+func _on_attack_button_up() -> void:
+    attack_held = false
 
 func _on_health_changed(current: int, maximum: int) -> void:
     health_label.text = "VIDA  %d / %d" % [current, maximum]
