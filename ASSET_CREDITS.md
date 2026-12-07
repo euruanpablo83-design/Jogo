@@ -25,7 +25,7 @@ Os modelos abaixo são incorporados ao jogo durante a compilação Android. As l
 Os modelos são usados como conteúdo do jogo, não como pacote independente de assets. Os créditos são mantidos mesmo quando CC0 não exige atribuição.
 
 ## Texturas PBR de terreno — ambientCG
-- `assets/textures/Grass001.jpg`: Grass 001, superfície de grama. https://ambientcg.com/view?id=Grass001
+- `assets/textures/WildMeadowGrass.jpg`: Wild Meadow Grass, textura principal de grama, pacote PBR 2K. https://www.meshy.ai/textures/grass/wild-meadow-grass
 - `assets/textures/Ground037.jpg`: Ground 037, terra úmida e musgo usada no caminho. https://ambientcg.com/view?id=Ground037
 - `assets/textures/Rock030.jpg`: Rock 030, superfície rochosa usada em pedras. https://ambientcg.com/view?id=Rock030
 - Licença dos três materiais: CC0 1.0 Universal. https://docs.ambientcg.com/license/
@@ -54,3 +54,8 @@ Os modelos são usados como conteúdo do jogo, não como pacote independente de 
 - Origem: https://quaternius.com/packs/ultimatenature.html
 - Licença: CC0 1.0. Modelos GLB servidos pelo espelho https://github.com/trebeljahr/quaternius-showcase/tree/main/public/glb/nature_pack.
 - Os modelos são selecionados por bioma e escalados automaticamente para manter o encaixe com o terreno.
+
+## Texturas de árvores — ambientCG
+- `assets/textures/TreeBark.jpg`: Bark 004, cor, normal e rugosidade em 2K, aplicado aos troncos quando identificados no modelo. https://ambientcg.com/view?id=Bark004
+- `assets/textures/TreeFoliage.jpg`: Foliage 001, atlas de folhagem em 2K, aplicado às malhas de folhas identificadas. https://ambientcg.com/view?id=Foliage001
+- Licença: CC0 1.0 Universal; uso comercial permitido.
