@@ -1,7 +1,7 @@
 extends Node3D
+class_name EldoriaTreasureChest
 
 const LootScript = preload("res://scripts/loot_system.gd")
-class_name EldoriaTreasureChest
 
 var opened: bool = false
 var lid_pivot: Node3D
