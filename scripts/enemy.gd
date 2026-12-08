@@ -55,7 +55,13 @@ func _physics_process(delta: float) -> void:
     attack_timer = maxf(0.0, attack_timer - delta)
     special_cooldown = maxf(0.0, special_cooldown - delta)
     dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+    var was_guarding := guard_timer > 0.0
     guard_timer = maxf(0.0, guard_timer - delta)
+    if was_guarding and guard_timer <= 0.0:
+        if is_instance_valid(model_instance):
+            model_instance.modulate = original_model_modulate
+        elif is_instance_valid(body_material):
+            body_material.albedo_color = Color(0.30, 0.48, 0.20)
     strafe_timer = maxf(0.0, strafe_timer - delta)
 
     if not is_instance_valid(player):
