@@ -200,6 +200,42 @@ func _profile_add(stage: String, elapsed_usec: int) -> void:
 func _profile_object(stage: String, started_usec: int) -> void:
     _profile_add(stage, Time.get_ticks_usec() - started_usec)
 
+func _profiled_tree(pos: Vector3, parent: Node3D) -> void:
+    var started := Time.get_ticks_usec()
+    _create_tree(pos, parent)
+    _profile_object("obj_arvore", started)
+
+
+func _profiled_rock(pos: Vector3, parent: Node3D) -> void:
+    var started := Time.get_ticks_usec()
+    _create_rock(pos, parent)
+    _profile_object("obj_rocha", started)
+
+
+func _profiled_bush(pos: Vector3, parent: Node3D) -> void:
+    var started := Time.get_ticks_usec()
+    _create_bush(pos, parent)
+    _profile_object("obj_arbusto", started)
+
+
+func _profiled_grass(pos: Vector3, parent: Node3D, batch: Array[Transform3D]) -> void:
+    var started := Time.get_ticks_usec()
+    _create_grass_patch(pos, parent, batch)
+    _profile_object("obj_grama", started)
+
+
+func _profiled_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D) -> void:
+    var started := Time.get_ticks_usec()
+    _create_terrain_hill(pos, rng, parent)
+    _profile_object("obj_relevo", started)
+
+
+func _profiled_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> void:
+    var started := Time.get_ticks_usec()
+    _create_ruin(pos, parent, rng)
+    _profile_object("obj_ruina", started)
+
+
 
 func _profile_finish_chunk(coord: Vector2i) -> void:
     var times: Dictionary = chunk_profile.get("times", {})
@@ -368,59 +404,33 @@ func _generate_chunk(coord: Vector2i) -> void:
         var biome_name := _biome_at(chunk.position.x + local.x, chunk.position.z + local.z)
         if biome_name == "Deserto":
             if roll < 0.18:
-                var item_timer_usec := Time.get_ticks_usec()
-                var profile_item_1_usec := Time.get_ticks_usec()
-                _create_rock(local, chunk)
-                _profile_object("obj_rocha", profile_item_1_usec)
-                _profile_object("obj_rocha", item_timer_usec)
+                _profiled_rock(local, chunk)
             elif roll < 0.34:
-                var item_timer_usec := Time.get_ticks_usec()
-                var profile_item_8_usec := Time.get_ticks_usec()
-                _create_bush(local, chunk)
-                _profile_object("obj_arbusto", profile_item_8_usec)
-                _profile_object("obj_arbusto", item_timer_usec)
+                _profiled_bush(local, chunk)
             else:
-                var item_timer_usec := Time.get_ticks_usec()
-                var profile_item_3_usec := Time.get_ticks_usec()
-                _create_grass_patch(local, chunk, grass_transforms)
-                _profile_object("obj_grama", profile_item_3_usec)
-                _profile_object("obj_grama", item_timer_usec)
+                _profiled_grass(local, chunk, grass_transforms)
         elif biome_name == "Montanhas":
             if roll < 0.16:
-                var item_timer_usec := Time.get_ticks_usec()
-                var profile_item_6_usec := Time.get_ticks_usec()
-                _create_tree(local, chunk)
-                _profile_object("obj_arvore", profile_item_6_usec)
-                _profile_object("obj_arvore", item_timer_usec)
+                _profiled_tree(local, chunk)
             elif roll < 0.72:
-                _create_rock(local, chunk)
+                _profiled_rock(local, chunk)
             else:
-                var profile_item_4_usec := Time.get_ticks_usec()
-                _create_grass_patch(local, chunk, grass_transforms)
-                _profile_object("obj_grama", profile_item_4_usec)
+                _profiled_grass(local, chunk, grass_transforms)
         elif biome_name == "Planícies":
             if roll < 0.18:
-                var profile_item_7_usec := Time.get_ticks_usec()
-                _create_tree(local, chunk)
-                _profile_object("obj_arvore", profile_item_7_usec)
+                _profiled_tree(local, chunk)
             elif roll < 0.36:
-                _create_bush(local, chunk)
+                _profiled_bush(local, chunk)
             else:
-                var profile_item_5_usec := Time.get_ticks_usec()
-                _create_grass_patch(local, chunk, grass_transforms)
-                _profile_object("obj_grama", profile_item_5_usec)
+                _profiled_grass(local, chunk, grass_transforms)
         elif roll < 0.43:
-            _create_tree(local, chunk)
+            _profiled_tree(local, chunk)
         elif roll < 0.68:
-            var profile_item_9_usec := Time.get_ticks_usec()
-            _create_bush(local, chunk)
-            _profile_object("obj_arbusto", profile_item_9_usec)
+            _profiled_bush(local, chunk)
         elif roll < 0.84:
-            var profile_item_2_usec := Time.get_ticks_usec()
-            _create_rock(local, chunk)
-            _profile_object("obj_rocha", profile_item_2_usec)
+            _profiled_rock(local, chunk)
         else:
-            _create_grass_patch(local, chunk, grass_transforms)
+            _profiled_grass(local, chunk, grass_transforms)
 
     for i in range(3):
         frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec, "objetos_e_multimesh")
@@ -430,9 +440,7 @@ func _generate_chunk(coord: Vector2i) -> void:
         var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
         hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
         if hill_pos.length() > 7.0:
-            var item_timer_usec := Time.get_ticks_usec()
-            _create_terrain_hill(hill_pos, rng, chunk)
-            _profile_object("obj_relevo", item_timer_usec)
+            _profiled_hill(hill_pos, rng, chunk)
 
     if coord == Vector2i.ZERO:
         frame_start_usec = await _create_village(chunk, frame_start_usec)
@@ -446,9 +454,7 @@ func _generate_chunk(coord: Vector2i) -> void:
             return
         var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
         ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
-        var item_timer_usec := Time.get_ticks_usec()
-        _create_ruin(ruin_pos, chunk, rng)
-        _profile_object("obj_ruina", item_timer_usec)
+        _profiled_ruin(ruin_pos, chunk, rng)
 
     for i in range(10):
         frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec, "objetos_e_multimesh")
@@ -457,9 +463,7 @@ func _generate_chunk(coord: Vector2i) -> void:
             return
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
-        var item_timer_usec := Time.get_ticks_usec()
-        _create_grass_patch(grass_pos, chunk, grass_transforms)
-        _profile_object("obj_grama_extra", item_timer_usec)
+        _profiled_grass(grass_pos, chunk, grass_transforms)
 
     # Preenche o MultiMesh respeitando o mesmo orçamento temporal.
     if not grass_transforms.is_empty():
