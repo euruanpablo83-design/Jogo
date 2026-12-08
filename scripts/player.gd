@@ -23,6 +23,11 @@ var dodge_cooldown: float = 0.0
 var dodge_direction: Vector3 = Vector3.ZERO
 var inventory: Dictionary = {"Madeira": 0, "Pedra": 0, "Erva": 0, "Minério de Ferro": 0, "Essência de Slime": 0, "Poção de Vida": 2, "Poção de Mana": 1}
 var equipment: Dictionary = {"Arma": "Espada de Ferro", "Armadura": "Roupa de Viajante", "Escudo": "Nenhum", "Anel": "Nenhum"}
+var gear_inventory: Array = []
+var gear_equipment: Dictionary = {"Arma": {}, "Armadura": {}, "Anel": {}, "Amuleto": {}}
+var gear_attack_bonus: int = 0
+var gear_health_bonus: int = 0
+var gear_defense_bonus: float = 0.0
 var damage_reduction: float = 0.0
 
 var health: int = 112
@@ -192,8 +197,62 @@ func _resolve_attack_hit() -> void:
         elif combo_step == 3:
             combo_bonus = 11
         best_target.take_damage(attack_damage + combo_bonus, global_position)
+        var weapon: Dictionary = gear_equipment.get("Arma", {})
+        if str(weapon.get("special", "")) == "vampiric" and health < max_health:
+            health = mini(max_health, health + 3)
+            health_changed.emit(health, max_health)
 
 
+
+func receive_loot(drop: Dictionary) -> String:
+    var drop_type := str(drop.get("type", ""))
+    if drop_type == "gear":
+        var item: Dictionary = drop.get("item", {}).duplicate(true)
+        if item.is_empty():
+            return "Loot inválido"
+        gear_inventory.append(item)
+        inventory_changed.emit(inventory.duplicate())
+        var rarity := str(item.get("rarity", "Comum"))
+        spell_message.emit("Equipamento encontrado: " + str(item.get("name", "Item")) + " • " + rarity)
+        return str(item.get("name", "Equipamento"))
+    var item_name := str(drop.get("name", "Fragmento Ancestral"))
+    var amount := maxi(1, int(drop.get("amount", 1)))
+    add_item(item_name, amount)
+    spell_message.emit("Encontrado: %s × %d" % [item_name, amount])
+    return item_name
+
+func equip_gear(uid: String) -> bool:
+    for item in gear_inventory:
+        if str(item.get("uid", "")) != uid:
+            continue
+        var slot := str(item.get("slot", ""))
+        if not gear_equipment.has(slot):
+            spell_message.emit("Espaço de equipamento inválido")
+            return false
+        gear_equipment[slot] = item.duplicate(true)
+        _recalculate_gear_stats()
+        inventory_changed.emit(inventory.duplicate())
+        spell_message.emit("Equipado: " + str(item.get("name", "Item")))
+        return true
+    return false
+
+func _recalculate_gear_stats() -> void:
+    var next_damage := 0
+    var next_health := 0
+    var next_defense := 0.0
+    for slot in gear_equipment.keys():
+        var item: Dictionary = gear_equipment[slot]
+        next_damage += int(item.get("damage", 0))
+        next_health += int(item.get("health", 0))
+        next_defense += float(item.get("defense", 0.0))
+    attack_damage += next_damage - gear_attack_bonus
+    max_health += next_health - gear_health_bonus
+    damage_reduction = clampf(damage_reduction - gear_defense_bonus + next_defense, 0.0, 0.6)
+    gear_attack_bonus = next_damage
+    gear_health_bonus = next_health
+    gear_defense_bonus = next_defense
+    health = mini(health, max_health)
+    health_changed.emit(health, max_health)
 
 func add_item(item_name: String, amount: int = 1) -> void:
     if amount <= 0:
@@ -297,6 +356,11 @@ func save_game() -> bool:
     save.set_value("player", "damage_reduction", damage_reduction)
     save.set_value("player", "inventory", inventory)
     save.set_value("player", "equipment", equipment)
+    save.set_value("player", "gear_inventory", gear_inventory)
+    save.set_value("player", "gear_equipment", gear_equipment)
+    save.set_value("player", "gear_attack_bonus", gear_attack_bonus)
+    save.set_value("player", "gear_health_bonus", gear_health_bonus)
+    save.set_value("player", "gear_defense_bonus", gear_defense_bonus)
     var error := save.save("user://eldoria_save.cfg")
     spell_message.emit("Jogo salvo" if error == OK else "Falha ao salvar")
     return error == OK
@@ -317,6 +381,11 @@ func load_game() -> bool:
     damage_reduction = clampf(float(save.get_value("player", "damage_reduction", damage_reduction)), 0.0, 0.6)
     inventory = save.get_value("player", "inventory", inventory)
     equipment = save.get_value("player", "equipment", equipment)
+    gear_inventory = save.get_value("player", "gear_inventory", gear_inventory)
+    gear_equipment = save.get_value("player", "gear_equipment", gear_equipment)
+    gear_attack_bonus = int(save.get_value("player", "gear_attack_bonus", gear_attack_bonus))
+    gear_health_bonus = int(save.get_value("player", "gear_health_bonus", gear_health_bonus))
+    gear_defense_bonus = float(save.get_value("player", "gear_defense_bonus", gear_defense_bonus))
     health_changed.emit(health, max_health)
     mana_changed.emit(int(mana), max_mana)
     experience_changed.emit(experience, level * 100, level)
