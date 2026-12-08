@@ -72,8 +72,6 @@ func open(player: Node) -> String:
         tween.tween_property(lid_pivot, "rotation:x", -1.35, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
     var reward: Dictionary = LootScript.roll_chest_drop()
     var reward_name := str(player.call("receive_loot", reward)) if player.has_method("receive_loot") else str(reward.get("name", "Tesouro"))
-    if reward.get("type", "") == "material":
-        player.call("add_item", reward_name, 0)
     if randf() < 0.35:
         player.call("add_item", "Poção de Vida", 1)
     player.call("gain_experience", 12)
