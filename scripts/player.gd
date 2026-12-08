@@ -504,6 +504,9 @@ func _respawn_after_defeat() -> void:
     health = max_health
     mana = float(max_mana)
     global_position = Vector3(0.0, 0.04, 0.0)
+    var game_root := get_parent()
+    if is_instance_valid(game_root) and game_root.has_method("_update_chunks"):
+        game_root.call("_update_chunks", true)
     velocity = Vector3.ZERO
     attack_cooldown = 0.0
     attacking = false
