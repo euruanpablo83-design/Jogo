@@ -5,19 +5,31 @@ var direction := Vector3.ZERO
 var speed := 0.65
 var animation_player: AnimationPlayer
 var last_animation := ""
+var is_merchant: bool = false
+var home_position: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
     add_to_group("village_npcs")
     wander_time = randf_range(1.0, 4.0)
+    home_position = position
     animation_player = _find_animation_player(self)
     _play_animation("Idle")
 
 func _process(delta: float) -> void:
+    if is_merchant:
+        direction = Vector3.ZERO
+        _play_animation("Idle")
+        return
     wander_time -= delta
     if wander_time <= 0.0:
         wander_time = randf_range(2.0, 5.0)
         var angle := randf_range(0.0, TAU)
-        direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > 0.35 else Vector3.ZERO
+        var home_offset := home_position - position
+        home_offset.y = 0.0
+        if home_offset.length() > 4.5:
+            direction = home_offset.normalized()
+        else:
+            direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > 0.35 else Vector3.ZERO
     position += direction * speed * delta
     var ground_height := _terrain_height(position.x, position.z)
     position.y = lerpf(position.y, ground_height + 0.035, minf(1.0, delta * 12.0))
