@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name EldoriaEnemy
 
+signal defeated_signal(enemy: Node3D)
+
 @export var max_health: int = 50
 @export var move_speed: float = 2.0
 @export var damage: int = 8
@@ -100,6 +102,7 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
         var hero := get_tree().get_first_node_in_group("player")
         if is_instance_valid(hero) and hero.has_method("gain_experience"):
             hero.gain_experience(experience_reward)
+        defeated_signal.emit(self)
         if using_imported_model:
             _play_model_animation("dead", false)
             var death := create_tween()
