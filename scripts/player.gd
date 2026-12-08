@@ -444,84 +444,84 @@ func _create_defeat_screen() -> void:
     defeat_panel.anchor_right = 0.5
     defeat_panel.anchor_top = 0.5
     defeat_panel.anchor_bottom = 0.5
-    defeat_panel.offset_left = -205.0
-    defeat_panel.offset_right = 205.0
-    defeat_panel.offset_top = -125.0
-    defeat_panel.offset_bottom = 125.0
+    defeat_panel.offset_left = -225.0
+    defeat_panel.offset_right = 225.0
+    defeat_panel.offset_top = -180.0
+    defeat_panel.offset_bottom = 180.0
     defeat_panel.visible = false
     defeat_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 
     var panel_style := StyleBoxFlat.new()
-    panel_style.bg_color = Color(0.025, 0.045, 0.065, 0.97)
+    panel_style.bg_color = Color(0.025, 0.045, 0.065, 0.98)
     panel_style.border_color = Color(0.72, 0.24, 0.18, 0.95)
     panel_style.set_border_width_all(2)
-    panel_style.set_corner_radius_all(16)
-    panel_style.content_margin_left = 22.0
-    panel_style.content_margin_right = 22.0
-    panel_style.content_margin_top = 18.0
-    panel_style.content_margin_bottom = 18.0
+    panel_style.set_corner_radius_all(18)
+    panel_style.content_margin_left = 24.0
+    panel_style.content_margin_right = 24.0
+    panel_style.content_margin_top = 22.0
+    panel_style.content_margin_bottom = 22.0
     defeat_panel.add_theme_stylebox_override("panel", panel_style)
     layer.add_child(defeat_panel)
 
     var content := VBoxContainer.new()
-    content.add_theme_constant_override("separation", 14)
+    content.add_theme_constant_override("separation", 12)
     defeat_panel.add_child(content)
 
     var title := Label.new()
     title.text = "VOCÊ FOI DERROTADO"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 24)
+    title.add_theme_font_size_override("font_size", 25)
     title.add_theme_color_override("font_color", Color(1.0, 0.48, 0.36))
     content.add_child(title)
 
     var description := Label.new()
-    description.text = "Sua jornada ainda não terminou. Recupere suas forças e tente novamente."
+    description.text = "Sua jornada chegou ao fim. O que deseja fazer agora?"
     description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    description.custom_minimum_size = Vector2(340.0, 64.0)
-    description.add_theme_font_size_override("font_size", 15)
+    description.custom_minimum_size = Vector2(340.0, 58.0)
+    description.add_theme_font_size_override("font_size", 16)
     description.add_theme_color_override("font_color", Color(0.88, 0.90, 0.88))
     content.add_child(description)
 
-    var respawn_button := Button.new()
-    respawn_button.text = "RENASCER"
-    respawn_button.custom_minimum_size = Vector2(0.0, 48.0)
-    respawn_button.add_theme_font_size_override("font_size", 18)
-    respawn_button.pressed.connect(_respawn_after_defeat)
-    content.add_child(respawn_button)
+    var restart_button := Button.new()
+    restart_button.text = "REINICIAR"
+    restart_button.custom_minimum_size = Vector2(0.0, 58.0)
+    restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    restart_button.add_theme_font_size_override("font_size", 19)
+    restart_button.pressed.connect(_restart_after_defeat)
+    content.add_child(restart_button)
+
+    var menu_button := Button.new()
+    menu_button.text = "VOLTAR AO MENU"
+    menu_button.custom_minimum_size = Vector2(0.0, 58.0)
+    menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    menu_button.add_theme_font_size_override("font_size", 19)
+    menu_button.pressed.connect(_return_to_menu_after_defeat)
+    content.add_child(menu_button)
 
 func _show_defeat_screen() -> void:
     if is_instance_valid(defeat_panel):
         defeat_panel.visible = true
         get_tree().paused = true
 
-func _respawn_after_defeat() -> void:
+func _restart_after_defeat() -> void:
     if not is_defeated:
         return
-    get_tree().paused = false
-    defeat_panel.visible = false
-    is_defeated = false
-    health = max_health
-    mana = float(max_mana)
-    global_position = Vector3(0.0, 0.04, 0.0)
-    var game_root := get_parent()
-    if is_instance_valid(game_root) and game_root.has_method("_update_chunks"):
-        game_root.call("_update_chunks", true)
-    velocity = Vector3.ZERO
-    attack_cooldown = 0.0
-    attacking = false
-    combo_step = 0
-    dodge_timer = 0.0
-    dodge_cooldown = 0.0
-    invulnerability = 2.0
-    fireball_cooldown = 0.0
-    blast_cooldown = 0.0
-    blink_cooldown = 0.0
-    health_changed.emit(health, max_health)
-    mana_changed.emit(max_mana, max_mana)
-    spell_message.emit("Você voltou à aventura!")
-    if is_instance_valid(hero_animation_player):
-        _play_hero_animation("idle")
+    _change_scene_from_defeat("res://scenes/main.tscn")
+
+func _return_to_menu_after_defeat() -> void:
+    if not is_defeated:
+        return
+    _change_scene_from_defeat("res://scenes/menu.tscn")
+
+func _change_scene_from_defeat(scene_path: String) -> void:
+    var tree := get_tree()
+    # A tela de derrota usa PROCESS_MODE_ALWAYS; descongelar antes da troca
+    # evita que a nova cena herde a partida pausada.
+    tree.paused = false
+    var error := tree.change_scene_to_file(scene_path)
+    if error != OK:
+        push_error("Não foi possível abrir a cena %s (erro %d)." % [scene_path, error])
 
 func gain_experience(amount: int) -> void:
     experience += amount
