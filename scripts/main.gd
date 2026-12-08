@@ -552,8 +552,8 @@ void fragment() {
     float broad = noise(p * 0.075);
     float fine = noise(p * 1.8);
     float fleck = noise(p * 8.0);
-    vec3 dark_grass = vec3(0.105, 0.19, 0.085);
-    vec3 light_grass = vec3(0.29, 0.39, 0.19);
+    vec3 dark_grass = vec3(0.20, 0.29, 0.13);
+    vec3 light_grass = vec3(0.40, 0.51, 0.25);
     vec3 base = mix(dark_grass, light_grass, broad * 0.55 + fine * 0.28);
     base += (fleck - 0.5) * 0.075;
     ALBEDO = base;
