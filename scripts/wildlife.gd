@@ -13,12 +13,27 @@ var animation_player: AnimationPlayer
 var using_imported_model: bool = false
 var last_anim: String = ""
 var model_floor_offset: float = 0.0
+var species: String = "doe"
+var charge_cooldown: float = 0.0
+var attack_cooldown: float = 0.0
+var home_position: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
     floor_snap_length = 0.85
     floor_max_angle = deg_to_rad(55.0)
     add_to_group("wildlife")
     player = get_tree().get_first_node_in_group("player")
+    home_position = global_position
+    var path_lower := model_path.to_lower()
+    if path_lower.contains("fox"):
+        species = "fox"
+        move_speed = 1.55
+    elif path_lower.contains("wildboar"):
+        species = "boar"
+        move_speed = 1.05
+    else:
+        species = "doe"
+        move_speed = 1.2
     _build_animal()
     _play_model_animation("idle")
 
@@ -26,31 +41,53 @@ func _physics_process(delta: float) -> void:
     anim_time += delta
     wander_timer -= delta
     flee_timer = maxf(0.0, flee_timer - delta)
+    charge_cooldown = maxf(0.0, charge_cooldown - delta)
+    attack_cooldown = maxf(0.0, attack_cooldown - delta)
     if not is_instance_valid(player):
         player = get_tree().get_first_node_in_group("player")
+    var distance := 999.0
+    var away := Vector3.ZERO
     if is_instance_valid(player):
-        var away := global_position - player.global_position
+        away = global_position - player.global_position
         away.y = 0.0
-        if away.length() < 4.0:
-            flee_timer = 1.8
-            wander_direction = away.normalized()
+        distance = away.length()
+
+    if species == "boar" and distance < 5.8 and charge_cooldown <= 0.0:
+        flee_timer = 1.0
+        charge_cooldown = 4.5
+        wander_direction = -away.normalized() if distance > 0.1 else Vector3.FORWARD
+    elif species != "boar" and distance < (6.0 if species == "doe" else 4.2):
+        flee_timer = 2.2 if species == "doe" else 1.4
+        wander_direction = away.normalized() if distance > 0.1 else Vector3.FORWARD
+
+    if species == "boar" and flee_timer > 0.0 and distance < 1.45 and attack_cooldown <= 0.0 and is_instance_valid(player):
+        attack_cooldown = 2.0
+        if player.has_method("take_damage"):
+            player.take_damage(7)
+
     if flee_timer <= 0.0 and wander_timer <= 0.0:
-        wander_timer = randf_range(2.0, 5.0)
+        wander_timer = randf_range(2.0, 5.0) if species != "fox" else randf_range(1.0, 3.0)
         var angle := randf_range(0.0, TAU)
-        wander_direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > 0.25 else Vector3.ZERO
-    var speed := move_speed * (2.2 if flee_timer > 0.0 else 1.0)
-    velocity.x = move_toward(velocity.x, wander_direction.x * speed, delta * 3.0)
-    velocity.z = move_toward(velocity.z, wander_direction.z * speed, delta * 3.0)
+        var home_offset := home_position - global_position
+        home_offset.y = 0.0
+        if home_offset.length() > 8.0:
+            wander_direction = home_offset.normalized()
+        else:
+            wander_direction = Vector3(cos(angle), 0.0, sin(angle)) if randf() > (0.35 if species == "fox" else 0.25) else Vector3.ZERO
+
+    var speed := move_speed * (2.5 if flee_timer > 0.0 and species == "doe" else (2.0 if flee_timer > 0.0 else 1.0))
+    velocity.x = move_toward(velocity.x, wander_direction.x * speed, delta * 3.5)
+    velocity.z = move_toward(velocity.z, wander_direction.z * speed, delta * 3.5)
     if wander_direction.length() > 0.1:
         rotation.y = lerp_angle(rotation.y, atan2(-wander_direction.x, -wander_direction.z), delta * 4.0)
         if using_imported_model:
             _play_model_animation("walk")
-        else:
+        elif is_instance_valid(visual):
             visual.position.y = absf(sin(anim_time * 8.0)) * 0.025
     else:
         if using_imported_model:
             _play_model_animation("idle")
-        else:
+        elif is_instance_valid(visual):
             visual.position.y = absf(sin(anim_time * 2.0)) * 0.01
     if not is_on_floor():
         velocity.y -= 24.0 * delta
