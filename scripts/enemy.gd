@@ -1,4 +1,6 @@
 extends CharacterBody3D
+
+const LootScript = preload("res://scripts/loot_system.gd")
 class_name EldoriaEnemy
 
 signal defeated_signal(enemy: Node3D)
@@ -103,6 +105,9 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
         if is_instance_valid(hero) and hero.has_method("gain_experience"):
             hero.gain_experience(experience_reward)
         defeated_signal.emit(self)
+        if is_instance_valid(hero) and hero.has_method("receive_loot"):
+            var drop: Dictionary = LootScript.roll_enemy_drop(model_path)
+            hero.receive_loot(drop)
         if using_imported_model:
             _play_model_animation("dead", false)
             var death := create_tween()
