@@ -86,30 +86,51 @@ func _process(delta: float) -> void:
 func is_daytime() -> bool:
     return time_of_day >= 6.0 and time_of_day < 19.0
 
+func _smooth_range(value: float, start_value: float, end_value: float) -> float:
+    var t := clampf((value - start_value) / (end_value - start_value), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
 func _update_day_night(_delta: float) -> void:
-    if not is_instance_valid(world_environment) or world_environment.environment == null:
-        return
-    var daylight := clampf((sin((time_of_day - 6.0) / 12.0 * PI) + 0.12) / 1.12, 0.035, 1.0)
-    var env := world_environment.environment
-    env.ambient_light_energy = lerpf(0.12, 0.72, daylight)
-    env.ambient_light_color = Color(0.30, 0.39, 0.62).lerp(Color(0.68, 0.73, 0.78), daylight)
-    env.tonemap_exposure = lerpf(0.82, 1.08, daylight)
+    # Amanhecer gradual entre 05h e 08h; anoitecer gradual entre 17h e 20h.
+    var sunrise := _smooth_range(time_of_day, 5.0, 8.0)
+    var sunset := 1.0 - _smooth_range(time_of_day, 17.0, 20.0)
+    var daylight := clampf(sunrise * sunset, 0.0, 1.0)
+
+    if is_instance_valid(world_environment) and world_environment.environment != null:
+        var env := world_environment.environment
+        # Luz ambiente nunca zera: mantém leitura mínima do cenário durante a noite.
+        env.ambient_light_energy = lerpf(0.20, 1.10, daylight)
+        env.ambient_light_color = Color(0.24, 0.30, 0.48).lerp(Color(0.78, 0.82, 0.86), daylight)
+        env.tonemap_exposure = lerpf(0.98, 1.12, daylight)
+
     if is_instance_valid(sun):
-        sun.rotation_degrees.x = time_of_day / 24.0 * 360.0 - 90.0
-        sun.light_energy = lerpf(0.015, 1.35, daylight)
-        sun.light_color = Color(0.40, 0.48, 0.82).lerp(Color(1.0, 0.91, 0.77), daylight)
+        # DirectionalLight3D emite pelo eixo local -Z. X negativo aponta os raios
+        # para baixo; ao meio-dia chega a -78 graus, iluminando o terreno.
+        var solar_progress := clampf((time_of_day - 6.0) / 12.0, 0.0, 1.0)
+        var solar_elevation := sin(solar_progress * PI)
+        sun.rotation_degrees = Vector3(-solar_elevation * 78.0, -32.0, 0.0)
+        sun.light_energy = lerpf(0.0, 1.8, daylight)
+        sun.light_color = Color(0.40, 0.48, 0.72).lerp(Color(1.0, 0.94, 0.82), daylight)
+
     if is_instance_valid(sky_material):
-        sky_material.sky_top_color = Color(0.012, 0.022, 0.075).lerp(Color(0.16, 0.30, 0.48), daylight)
-        sky_material.sky_horizon_color = Color(0.055, 0.075, 0.16).lerp(Color(0.66, 0.76, 0.80), daylight)
-        sky_material.ground_bottom_color = Color(0.015, 0.025, 0.045).lerp(Color(0.12, 0.17, 0.12), daylight)
-        sky_material.ground_horizon_color = Color(0.035, 0.05, 0.09).lerp(Color(0.48, 0.56, 0.43), daylight)
+        sky_material.sky_top_color = Color(0.008, 0.014, 0.045).lerp(Color(0.20, 0.38, 0.60), daylight)
+        sky_material.sky_horizon_color = Color(0.025, 0.035, 0.085).lerp(Color(0.72, 0.82, 0.90), daylight)
+        sky_material.ground_bottom_color = Color(0.012, 0.018, 0.030).lerp(Color(0.16, 0.21, 0.16), daylight)
+        sky_material.ground_horizon_color = Color(0.025, 0.035, 0.065).lerp(Color(0.54, 0.63, 0.50), daylight)
 
 func _update_world_label() -> void:
     if not is_instance_valid(world_label):
         return
     var hour := int(floor(time_of_day))
     var minute := int(floor((time_of_day - float(hour)) * 60.0))
-    world_label.text = "%02d:%02d • %s • %s" % [hour, minute, "Dia" if is_daytime() else "Noite", weather]
+    var sun_energy := sun.light_energy if is_instance_valid(sun) else 0.0
+    var ambient_energy := 0.0
+    if is_instance_valid(world_environment) and world_environment.environment != null:
+        ambient_energy = world_environment.environment.ambient_light_energy
+    world_label.text = "%02d:%02d • %s • %s\\nSol: %.2f  |  Ambiente: %.2f" % [
+        hour, minute, "Dia" if is_daytime() else "Noite", weather, sun_energy, ambient_energy
+    ]
     _update_shop_gold()
 
 func _change_weather() -> void:
