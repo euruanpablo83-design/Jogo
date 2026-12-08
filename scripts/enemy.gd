@@ -105,8 +105,8 @@ func _physics_process(delta: float) -> void:
             move_direction = (direction * 0.45 + tangent * 0.9).normalized()
             desired_distance = 3.0
         elif archetype == "bat":
-            var tangent := Vector3(-direction.z, 0.0, direction.x) * strafe_direction
-            move_direction = (direction + tangent * 0.28).normalized()
+            var bat_tangent := Vector3(-direction.z, 0.0, direction.x) * strafe_direction
+            move_direction = (direction + bat_tangent * 0.28).normalized()
 
         if distance > desired_distance:
             velocity.x = move_direction.x * move_speed
@@ -142,9 +142,9 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
 func _choose_attack(distance: float) -> void:
-    if archetype == "skeleton" and distance > 2.0 and distance <= 4.8 and special_cooldown <= 0.0:
-        _begin_special("skeleton_slam", 0.62, roundi(damage * 1.65), 2.6)
-    elif archetype == "slime" and distance > 2.0 and distance <= 5.0 and special_cooldown <= 0.0:
+    if archetype == "skeleton" and distance > 2.0 and distance <= 3.8 and special_cooldown <= 0.0:
+        _begin_special("skeleton_slam", 0.62, roundi(damage * 1.65), 3.3)
+    elif archetype == "slime" and distance > 2.0 and distance <= 4.2 and special_cooldown <= 0.0:
         _begin_special("slime_charge", 0.48, roundi(damage * 1.4), 2.5)
     elif archetype == "bat" and distance <= 3.4 and special_cooldown <= 0.0:
         _begin_special("bat_swoop", 0.30, roundi(damage * 1.25), 2.2)
@@ -236,9 +236,9 @@ func _configure_archetype() -> void:
 func _attack_trigger_range() -> float:
     match archetype:
         "skeleton":
-            return 4.8
+            return 3.8
         "slime":
-            return 5.0
+            return 4.2
         "bat":
             return 3.4
         _:
