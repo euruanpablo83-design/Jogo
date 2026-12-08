@@ -45,6 +45,12 @@ const CHUNK_SIZE: float = 32.0
 const LOAD_RADIUS: int = 1
 const UNLOAD_RADIUS: int = 2
 var loaded_chunks: Dictionary = {}
+var terrain_ready_chunks: Dictionary = {}
+var generated_chunks: Dictionary = {}
+var chunk_generation_queue: Array[Vector2i] = []
+var queued_chunk_coords: Dictionary = {}
+var active_chunk_generations: int = 0
+const MAX_CONCURRENT_CHUNK_GENERATIONS: int = 2
 var chunk_update_timer: float = 0.0
 var population_timer: float = 2.0
 var hostile_respawn_timer: float = -1.0
@@ -56,8 +62,13 @@ const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
     _create_environment()
-    _create_player()
     _update_chunks(true)
+    _process_chunk_generation()
+    # Aguarda somente o terreno e sua colisão do chunk inicial. As decorações
+    # e os chunks vizinhos continuam sendo preparados em segundo plano por frames.
+    while not terrain_ready_chunks.has(Vector2i.ZERO):
+        await get_tree().process_frame
+    _create_player()
     spawn_rng.randomize()
     _spawn_enemies()
     _spawn_treasure_chests()
@@ -67,6 +78,7 @@ func _ready() -> void:
     _refresh_hud()
 
 func _process(delta: float) -> void:
+    _process_chunk_generation()
     if hostile_respawn_timer >= 0.0:
         hostile_respawn_timer -= delta
         if hostile_respawn_timer <= 0.0:
@@ -101,15 +113,22 @@ func _process(delta: float) -> void:
         camera.look_at(target, Vector3.UP)
 
 
-func _update_chunks(force: bool) -> void:
+func _update_chunks(_force: bool) -> void:
     if not is_instance_valid(hero):
         return
     var center := Vector2i(floori((hero.global_position.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE), floori((hero.global_position.z + CHUNK_SIZE * 0.5) / CHUNK_SIZE))
     for x in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
         for z in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
             var coord := center + Vector2i(x, z)
-            if not loaded_chunks.has(coord):
-                _generate_chunk(coord)
+            if not loaded_chunks.has(coord) and not queued_chunk_coords.has(coord):
+                chunk_generation_queue.append(coord)
+                queued_chunk_coords[coord] = true
+
+    # Prioriza o centro e os vizinhos mais próximos do jogador.
+    chunk_generation_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+        return a.distance_squared_to(center) < b.distance_squared_to(center)
+    )
+
     var remove_keys: Array = []
     for key in loaded_chunks.keys():
         var coord: Vector2i = key
@@ -120,8 +139,31 @@ func _update_chunks(force: bool) -> void:
         if is_instance_valid(node):
             node.queue_free()
         loaded_chunks.erase(key)
+        terrain_ready_chunks.erase(key)
+        generated_chunks.erase(key)
+
+    # Descarta solicitações antigas que ficaram fora da área de interesse.
+    var retained_queue: Array[Vector2i] = []
+    for coord in chunk_generation_queue:
+        if abs(coord.x - center.x) <= UNLOAD_RADIUS and abs(coord.y - center.y) <= UNLOAD_RADIUS:
+            retained_queue.append(coord)
+        else:
+            queued_chunk_coords.erase(coord)
+    chunk_generation_queue = retained_queue
+
+func _process_chunk_generation() -> void:
+    while active_chunk_generations < MAX_CONCURRENT_CHUNK_GENERATIONS and not chunk_generation_queue.is_empty():
+        var coord: Vector2i = chunk_generation_queue.pop_front()
+        queued_chunk_coords.erase(coord)
+        if loaded_chunks.has(coord):
+            continue
+        _generate_chunk(coord)
+
+func _chunk_generation_is_current(coord: Vector2i, chunk: Node3D) -> bool:
+    return is_instance_valid(chunk) and loaded_chunks.get(coord) == chunk
 
 func _generate_chunk(coord: Vector2i) -> void:
+    active_chunk_generations += 1
     var chunk := Node3D.new()
     chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
     chunk.position = Vector3(float(coord.x) * CHUNK_SIZE, 0.0, float(coord.y) * CHUNK_SIZE)
@@ -133,6 +175,8 @@ func _generate_chunk(coord: Vector2i) -> void:
     terrain_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
     const GRID := 16
     const STEP := CHUNK_SIZE / float(GRID)
+
+    # A malha é construída por faixas. Cada faixa cede um frame ao motor.
     for z in range(GRID):
         for x in range(GRID):
             var x0 := -CHUNK_SIZE * 0.5 + float(x) * STEP
@@ -147,13 +191,17 @@ func _generate_chunk(coord: Vector2i) -> void:
             var p10 := Vector3(x1, _terrain_height(wx1, wz0), z0)
             var p01 := Vector3(x0, _terrain_height(wx0, wz1), z1)
             var p11 := Vector3(x1, _terrain_height(wx1, wz1), z1)
-            # Dois triangulos com UVs de mundo consistentes. A normal e calculada da geometria inclinada.
             terrain_tool.set_color(_terrain_color(wx0, wz0)); terrain_tool.set_uv(Vector2(wx0 * 0.72, wz0 * 0.72)); terrain_tool.add_vertex(p00)
             terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.72, wz1 * 0.72)); terrain_tool.add_vertex(p01)
             terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.72, wz0 * 0.72)); terrain_tool.add_vertex(p10)
             terrain_tool.set_color(_terrain_color(wx1, wz0)); terrain_tool.set_uv(Vector2(wx1 * 0.72, wz0 * 0.72)); terrain_tool.add_vertex(p10)
             terrain_tool.set_color(_terrain_color(wx0, wz1)); terrain_tool.set_uv(Vector2(wx0 * 0.72, wz1 * 0.72)); terrain_tool.add_vertex(p01)
             terrain_tool.set_color(_terrain_color(wx1, wz1)); terrain_tool.set_uv(Vector2(wx1 * 0.72, wz1 * 0.72)); terrain_tool.add_vertex(p11)
+        await get_tree().process_frame
+        if not _chunk_generation_is_current(coord, chunk):
+            active_chunk_generations = maxi(0, active_chunk_generations - 1)
+            return
+
     terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
     var ground_mesh := MeshInstance3D.new()
@@ -168,8 +216,8 @@ func _generate_chunk(coord: Vector2i) -> void:
     ground_mesh.material_override = terrain_material
     ground_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     ground.add_child(ground_mesh)
-    # Colisão de altura nativa: mais estável para CharacterBody3D em Android
-    # do que uma malha trimesh criada a partir de triângulos soltos.
+
+    # A HeightMapShape mantém uma única colisão compacta por chunk.
     var terrain_collision := CollisionShape3D.new()
     var height_shape := HeightMapShape3D.new()
     height_shape.map_width = GRID + 1
@@ -180,11 +228,16 @@ func _generate_chunk(coord: Vector2i) -> void:
             var sample_x := chunk.position.x - CHUNK_SIZE * 0.5 + float(hx) * STEP
             var sample_z := chunk.position.z - CHUNK_SIZE * 0.5 + float(hz) * STEP
             height_data.append(_terrain_height(sample_x, sample_z))
+        if hz % 4 == 3:
+            await get_tree().process_frame
+            if not _chunk_generation_is_current(coord, chunk):
+                active_chunk_generations = maxi(0, active_chunk_generations - 1)
+                return
     height_shape.map_data = height_data
     terrain_collision.shape = height_shape
     terrain_collision.scale = Vector3(STEP, 1.0, STEP)
     ground.add_child(terrain_collision)
-    # Piso apenas visual, sem colisão duplicada atravessando as encostas.
+
     var safety_visual := MeshInstance3D.new()
     var safety_mesh := PlaneMesh.new()
     safety_mesh.size = Vector2(CHUNK_SIZE, CHUNK_SIZE)
@@ -196,6 +249,8 @@ func _generate_chunk(coord: Vector2i) -> void:
     safety_visual.material_override = safety_material
     ground.add_child(safety_visual)
     chunk.add_child(ground)
+    terrain_ready_chunks[coord] = true
+
     if coord.y == 0:
         _create_dirt_path(chunk)
 
@@ -238,23 +293,45 @@ func _generate_chunk(coord: Vector2i) -> void:
             _create_rock(local, chunk)
         else:
             _create_grass_patch(local, chunk, grass_transforms)
+        await get_tree().process_frame
+        if not _chunk_generation_is_current(coord, chunk):
+            active_chunk_generations = maxi(0, active_chunk_generations - 1)
+            return
+
     for i in range(3):
         var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
         hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
         if hill_pos.length() > 7.0:
             _create_terrain_hill(hill_pos, rng, chunk)
+        await get_tree().process_frame
+        if not _chunk_generation_is_current(coord, chunk):
+            active_chunk_generations = maxi(0, active_chunk_generations - 1)
+            return
+
     if coord == Vector2i.ZERO:
-        _create_village(chunk)
+        await _create_village(chunk)
+        if not _chunk_generation_is_current(coord, chunk):
+            active_chunk_generations = maxi(0, active_chunk_generations - 1)
+            return
     elif rng.randf() < 0.08:
         var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
         ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
         _create_ruin(ruin_pos, chunk, rng)
+        await get_tree().process_frame
+        if not _chunk_generation_is_current(coord, chunk):
+            active_chunk_generations = maxi(0, active_chunk_generations - 1)
+            return
+
     for i in range(10):
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
         _create_grass_patch(grass_pos, chunk, grass_transforms)
+        await get_tree().process_frame
+        if not _chunk_generation_is_current(coord, chunk):
+            active_chunk_generations = maxi(0, active_chunk_generations - 1)
+            return
 
-    # Um unico MultiMesh por chunk substitui centenas de MeshInstance3D de grama.
+    # A vegetação repetida continua agrupada em um único MultiMesh por chunk.
     if not grass_transforms.is_empty():
         var grass_multimesh := MultiMesh.new()
         grass_multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -272,6 +349,8 @@ func _generate_chunk(coord: Vector2i) -> void:
         grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         chunk.add_child(grass_instance)
 
+    generated_chunks[coord] = true
+    active_chunk_generations = maxi(0, active_chunk_generations - 1)
 
 
 func _create_dirt_path(parent: Node3D) -> void:
@@ -395,7 +474,7 @@ func _create_terrain_hill(pos: Vector3, rng: RandomNumberGenerator, parent: Node
     parent.add_child(hill)
 
 func _create_village(parent: Node3D) -> void:
-    # Vila inicial fixa, distribuida ao redor do caminho e fora do ponto de spawn.
+    # Cada construção é instanciada em um frame separado para evitar picos.
     var specs := [
         ["res://assets/village/House_1.glb", Vector2(-9.0, -8.0), 0.25, 1.0],
         ["res://assets/village/House_2.glb", Vector2(9.0, -8.0), -0.25, 1.0],
@@ -406,6 +485,7 @@ func _create_village(parent: Node3D) -> void:
     ]
     for spec in specs:
         _place_building(str(spec[0]), spec[1], float(spec[2]), float(spec[3]), parent)
+        await get_tree().process_frame
 
 
 func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> void:
