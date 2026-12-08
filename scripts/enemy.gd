@@ -1,7 +1,7 @@
 extends CharacterBody3D
+class_name EldoriaEnemy
 
 const LootScript = preload("res://scripts/loot_system.gd")
-class_name EldoriaEnemy
 
 signal defeated_signal(enemy: Node3D)
 
