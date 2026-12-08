@@ -24,7 +24,7 @@ var shop_panel: PanelContainer
 var shop_gold_label: Label
 var world_label: Label
 var banner_label: Label
-var rain_particles: GPUParticles3D
+var rain_particles: CPUParticles3D
 var ambient_player: AudioStreamPlayer
 var ambient_playback: AudioStreamGeneratorPlayback
 var ambient_phase := 0.0
@@ -384,9 +384,9 @@ func _style_shop_button(button: Button) -> void:
     button.focus_mode = Control.FOCUS_NONE
 
 func _create_rain_effect() -> void:
-    rain_particles = GPUParticles3D.new()
+    rain_particles = CPUParticles3D.new()
     rain_particles.name = "RainParticles"
-    rain_particles.amount = 180
+    rain_particles.amount = 120
     rain_particles.lifetime = 1.25
     rain_particles.emitting = false
     rain_particles.local_coords = true
