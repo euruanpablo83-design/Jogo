@@ -113,10 +113,12 @@ func _process(delta: float) -> void:
         camera.look_at(target, Vector3.UP)
 
 
-func _update_chunks(_force: bool) -> void:
-    if not is_instance_valid(hero):
+func _update_chunks(force: bool) -> void:
+    var center := Vector2i.ZERO
+    if is_instance_valid(hero):
+        center = Vector2i(floori((hero.global_position.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE), floori((hero.global_position.z + CHUNK_SIZE * 0.5) / CHUNK_SIZE))
+    elif not force:
         return
-    var center := Vector2i(floori((hero.global_position.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE), floori((hero.global_position.z + CHUNK_SIZE * 0.5) / CHUNK_SIZE))
     for x in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
         for z in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
             var coord := center + Vector2i(x, z)
