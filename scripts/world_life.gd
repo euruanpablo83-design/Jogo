@@ -1,0 +1,451 @@
+extends Node
+
+const NPCScript = preload("res://scripts/npc.gd")
+const DAY_LENGTH_SECONDS := 720.0
+const AMBIENT_RATE := 22050.0
+const AMBIENT_CHUNK := 512
+
+var world: Node3D
+var hero: Node3D
+var world_environment: WorldEnvironment
+var sun: DirectionalLight3D
+var sky_material: ProceduralSkyMaterial
+var time_of_day := 8.0
+var visual_timer := 0.0
+var weather_timer := 105.0
+var event_timer := 95.0
+var banner_timer := 0.0
+var discount_timer := 0.0
+var weather := "Céu limpo"
+var rng := RandomNumberGenerator.new()
+var ambience_rng := RandomNumberGenerator.new()
+var merchant: Node3D
+var shop_panel: PanelContainer
+var shop_gold_label: Label
+var world_label: Label
+var banner_label: Label
+var rain_particles: GPUParticles3D
+var ambient_player: AudioStreamPlayer
+var ambient_playback: AudioStreamGeneratorPlayback
+var ambient_phase := 0.0
+var ambient_timer := 0.0
+
+func _ready() -> void:
+    rng.randomize()
+    ambience_rng.randomize()
+    call_deferred("_initialize_world")
+
+func _initialize_world() -> void:
+    await get_tree().process_frame
+    world = get_parent() as Node3D
+    if not is_instance_valid(world):
+        return
+    hero = get_tree().get_first_node_in_group("player") as Node3D
+    world_environment = _find_world_environment(world)
+    sun = _find_sun(world)
+    if is_instance_valid(world_environment) and world_environment.environment != null and world_environment.environment.sky != null:
+        sky_material = world_environment.environment.sky.sky_material as ProceduralSkyMaterial
+    _create_merchant()
+    _create_ui()
+    _create_rain_effect()
+    _create_ambient_audio()
+    _connect_interaction_button()
+    _apply_weather()
+    _update_day_night(0.0)
+
+func _process(delta: float) -> void:
+    if not is_instance_valid(hero):
+        hero = get_tree().get_first_node_in_group("player") as Node3D
+    if not is_instance_valid(world) or not is_instance_valid(hero):
+        return
+    time_of_day = fposmod(time_of_day + delta * 24.0 / DAY_LENGTH_SECONDS, 24.0)
+    visual_timer -= delta
+    if visual_timer <= 0.0:
+        visual_timer = 0.2
+        _update_day_night(delta)
+        _update_world_label()
+    weather_timer -= delta
+    if weather_timer <= 0.0:
+        weather_timer = rng.randf_range(90.0, 155.0)
+        _change_weather()
+    event_timer -= delta
+    if event_timer <= 0.0:
+        event_timer = rng.randf_range(85.0, 145.0)
+        _trigger_random_event()
+    banner_timer = maxf(0.0, banner_timer - delta)
+    if banner_timer <= 0.0 and is_instance_valid(banner_label):
+        banner_label.visible = false
+    discount_timer = maxf(0.0, discount_timer - delta)
+    if is_instance_valid(rain_particles) and rain_particles.emitting:
+        rain_particles.global_position = hero.global_position + Vector3(0.0, 7.5, 0.0)
+    ambient_timer += delta
+    if ambient_timer >= 0.12:
+        ambient_timer = 0.0
+        _fill_ambient_audio()
+
+func is_daytime() -> bool:
+    return time_of_day >= 6.0 and time_of_day < 19.0
+
+func _update_day_night(_delta: float) -> void:
+    if not is_instance_valid(world_environment) or world_environment.environment == null:
+        return
+    var daylight := clampf((sin((time_of_day - 6.0) / 12.0 * PI) + 0.12) / 1.12, 0.035, 1.0)
+    var env := world_environment.environment
+    env.ambient_light_energy = lerpf(0.12, 0.72, daylight)
+    env.ambient_light_color = Color(0.30, 0.39, 0.62).lerp(Color(0.68, 0.73, 0.78), daylight)
+    env.tonemap_exposure = lerpf(0.82, 1.08, daylight)
+    if is_instance_valid(sun):
+        sun.rotation_degrees.x = time_of_day / 24.0 * 360.0 - 90.0
+        sun.light_energy = lerpf(0.015, 1.35, daylight)
+        sun.light_color = Color(0.40, 0.48, 0.82).lerp(Color(1.0, 0.91, 0.77), daylight)
+    if is_instance_valid(sky_material):
+        sky_material.sky_top_color = Color(0.012, 0.022, 0.075).lerp(Color(0.16, 0.30, 0.48), daylight)
+        sky_material.sky_horizon_color = Color(0.055, 0.075, 0.16).lerp(Color(0.66, 0.76, 0.80), daylight)
+        sky_material.ground_bottom_color = Color(0.015, 0.025, 0.045).lerp(Color(0.12, 0.17, 0.12), daylight)
+        sky_material.ground_horizon_color = Color(0.035, 0.05, 0.09).lerp(Color(0.48, 0.56, 0.43), daylight)
+
+func _update_world_label() -> void:
+    if not is_instance_valid(world_label):
+        return
+    var hour := int(floor(time_of_day))
+    var minute := int(floor((time_of_day - float(hour)) * 60.0))
+    world_label.text = "%02d:%02d • %s • %s" % [hour, minute, "Dia" if is_daytime() else "Noite", weather]
+    _update_shop_gold()
+
+func _change_weather() -> void:
+    var choices := ["Céu limpo", "Chuva", "Neblina", "Tempestade"]
+    var next_weather: String = choices[rng.randi_range(0, choices.size() - 1)]
+    if next_weather == weather:
+        next_weather = choices[(choices.find(next_weather) + 1) % choices.size()]
+    weather = next_weather
+    _apply_weather()
+    _show_banner("O clima mudou: " + weather, 5.0)
+
+func _apply_weather() -> void:
+    if not is_instance_valid(world_environment) or world_environment.environment == null:
+        return
+    var env := world_environment.environment
+    match weather:
+        "Chuva":
+            env.fog_density = 0.009
+            env.fog_light_color = Color(0.43, 0.52, 0.60)
+            if is_instance_valid(rain_particles): rain_particles.emitting = true
+        "Neblina":
+            env.fog_density = 0.022
+            env.fog_light_color = Color(0.62, 0.67, 0.70)
+            if is_instance_valid(rain_particles): rain_particles.emitting = false
+        "Tempestade":
+            env.fog_density = 0.016
+            env.fog_light_color = Color(0.30, 0.36, 0.46)
+            if is_instance_valid(rain_particles): rain_particles.emitting = true
+        _:
+            env.fog_density = 0.006
+            env.fog_light_color = Color(0.56, 0.66, 0.58)
+            if is_instance_valid(rain_particles): rain_particles.emitting = false
+
+func _trigger_random_event() -> void:
+    match rng.randi_range(0, 3):
+        0:
+            _show_banner("Emboscada! Criaturas foram avistadas nas proximidades.", 7.0)
+            var existing := get_tree().get_nodes_in_group("enemies").size()
+            for i in range(mini(2, maxi(0, 7 - existing))):
+                var angle := rng.randf_range(0.0, TAU)
+                var point := hero.global_position + Vector3(cos(angle), 0.0, sin(angle)) * rng.randf_range(13.0, 19.0)
+                point.y = float(world.call("_terrain_mesh_height", point.x, point.z))
+                world.call("_spawn_hostile_at", point)
+        1:
+            _show_banner("Um baú perdido foi encontrado nas trilhas!", 7.0)
+            if get_tree().get_nodes_in_group("treasure_chests").size() < 8:
+                world.call("_spawn_treasure_chest")
+        2:
+            _show_banner("A floresta oferece uma bênção: vida e mana restauradas.", 7.0)
+            var max_health := int(hero.get("max_health"))
+            var max_mana := int(hero.get("max_mana"))
+            hero.set("health", mini(max_health, int(hero.get("health")) + 22))
+            hero.set("mana", minf(float(max_mana), float(hero.get("mana")) + 25.0))
+            if hero.has_signal("health_changed"): hero.emit_signal("health_changed", int(hero.get("health")), max_health)
+            if hero.has_signal("mana_changed"): hero.emit_signal("mana_changed", int(hero.get("mana")), max_mana)
+        _:
+            discount_timer = 55.0
+            _show_banner("Feira da floresta! Desconto de 25% por 55 segundos.", 8.0)
+            _update_shop_buttons()
+
+func _show_banner(message: String, duration: float) -> void:
+    if not is_instance_valid(banner_label): return
+    banner_label.text = message
+    banner_label.visible = true
+    banner_timer = duration
+
+func _create_merchant() -> void:
+    var npc := NPCScript.new()
+    npc.name = "Mercador_Dario"
+    npc.is_merchant = true
+    npc.add_to_group("merchants")
+    var model_path := "res://assets/npcs/Knight.glb"
+    if ResourceLoader.exists(model_path):
+        var packed := load(model_path) as PackedScene
+        if packed != null:
+            var model := packed.instantiate() as Node3D
+            if model != null:
+                npc.add_child(model)
+                var bounds := _mesh_bounds(model, model)
+                var horizontal := maxf(bounds.size.x, bounds.size.z)
+                if bounds.size.y > 0.25 and horizontal > 0.15:
+                    var scale_factor := minf(1.55 / bounds.size.y, 0.95 / horizontal)
+                    model.scale = Vector3.ONE * clampf(scale_factor, 0.005, 3.0)
+                    model.position.y = -bounds.position.y * scale_factor + 0.02
+    npc.position = Vector3(-3.8, 0.0, 6.0)
+    npc.position.y = float(world.call("_terrain_mesh_height", npc.position.x, npc.position.z)) + 0.04
+    world.add_child(npc)
+    merchant = npc
+
+func _mesh_bounds(node: Node, root: Node3D) -> AABB:
+    var combined := AABB()
+    var has_bounds := false
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh_node := node as MeshInstance3D
+        combined = mesh_node.mesh.get_aabb() * (root.global_transform.affine_inverse() * mesh_node.global_transform)
+        has_bounds = true
+    for child in node.get_children():
+        if child is Node3D:
+            var child_bounds := _mesh_bounds(child, root)
+            if child_bounds.size.length_squared() > 0.0001:
+                combined = combined.merge(child_bounds) if has_bounds else child_bounds
+                has_bounds = true
+    return combined if has_bounds else AABB()
+
+func _create_ui() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "WorldLifeUI"
+    layer.layer = 11
+    add_child(layer)
+    world_label = Label.new()
+    world_label.position = Vector2(0.0, 12.0)
+    world_label.anchor_left = 0.5
+    world_label.anchor_right = 0.5
+    world_label.offset_left = -175.0
+    world_label.offset_right = 175.0
+    world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    world_label.add_theme_font_size_override("font_size", 15)
+    world_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
+    layer.add_child(world_label)
+    banner_label = Label.new()
+    banner_label.position = Vector2(0.0, 62.0)
+    banner_label.anchor_left = 0.5
+    banner_label.anchor_right = 0.5
+    banner_label.offset_left = -300.0
+    banner_label.offset_right = 300.0
+    banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    banner_label.add_theme_font_size_override("font_size", 17)
+    banner_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
+    banner_label.visible = false
+    layer.add_child(banner_label)
+
+    shop_panel = PanelContainer.new()
+    shop_panel.anchor_left = 0.5
+    shop_panel.anchor_right = 0.5
+    shop_panel.anchor_top = 0.5
+    shop_panel.anchor_bottom = 0.5
+    shop_panel.offset_left = -205.0
+    shop_panel.offset_right = 205.0
+    shop_panel.offset_top = -205.0
+    shop_panel.offset_bottom = 205.0
+    shop_panel.visible = false
+    shop_panel.add_theme_stylebox_override("panel", _panel_style())
+    layer.add_child(shop_panel)
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", 10)
+    shop_panel.add_child(box)
+    var title := Label.new()
+    title.text = "MERCADO DE ELDORIA"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 21)
+    title.add_theme_color_override("font_color", Color(0.96, 0.83, 0.56))
+    box.add_child(title)
+    shop_gold_label = Label.new()
+    shop_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    shop_gold_label.add_theme_font_size_override("font_size", 15)
+    shop_gold_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
+    box.add_child(shop_gold_label)
+    _add_shop_button(box, "Poção de Vida", 35, 1)
+    _add_shop_button(box, "Poção de Mana", 30, 1)
+    _add_shop_button(box, "Erva", 12, 3)
+    _add_shop_button(box, "Minério de Ferro", 24, 2)
+    var close := Button.new()
+    close.text = "FECHAR"
+    close.custom_minimum_size = Vector2(0.0, 46.0)
+    close.pressed.connect(func(): shop_panel.visible = false)
+    _style_shop_button(close)
+    box.add_child(close)
+    _update_shop_gold()
+
+func _add_shop_button(parent: VBoxContainer, item_name: String, price: int, amount: int) -> void:
+    var button := Button.new()
+    button.name = "Buy_" + item_name.replace(" ", "_")
+    button.custom_minimum_size = Vector2(0.0, 54.0)
+    button.pressed.connect(_purchase.bind(item_name, price, amount))
+    _style_shop_button(button)
+    parent.add_child(button)
+    _set_shop_button_text(button, item_name, price, amount)
+
+func _set_shop_button_text(button: Button, item_name: String, base_price: int, amount: int) -> void:
+    button.text = "%s × %d   •   %d moedas" % [item_name, amount, _shop_price(base_price)]
+
+func _update_shop_buttons() -> void:
+    if not is_instance_valid(shop_panel): return
+    for child in shop_panel.find_children("Buy_*", "Button", true, false):
+        var button := child as Button
+        var item_name := button.name.trim_prefix("Buy_").replace("_", " ")
+        var base_price := 35
+        var amount := 1
+        match item_name:
+            "Poção de Mana": base_price = 30
+            "Erva":
+                base_price = 12
+                amount = 3
+            "Minério de Ferro":
+                base_price = 24
+                amount = 2
+        _set_shop_button_text(button, item_name, base_price, amount)
+
+func _shop_price(base_price: int) -> int:
+    return maxi(1, roundi(float(base_price) * (0.75 if discount_timer > 0.0 else 1.0)))
+
+func _purchase(item_name: String, base_price: int, amount: int) -> void:
+    if not is_instance_valid(hero): return
+    var price := _shop_price(base_price)
+    var coins := int(hero.get("gold"))
+    if coins < price:
+        _show_banner("Moedas insuficientes para comprar " + item_name + ".", 3.0)
+        return
+    hero.set("gold", coins - price)
+    hero.call("add_item", item_name, amount)
+    _update_shop_gold()
+    _show_banner("Comprado: %s × %d" % [item_name, amount], 3.0)
+
+func _update_shop_gold() -> void:
+    if is_instance_valid(shop_gold_label) and is_instance_valid(hero):
+        shop_gold_label.text = "Suas moedas: %d" % int(hero.get("gold"))
+
+func open_merchant() -> void:
+    if not is_instance_valid(hero) or not is_instance_valid(shop_panel): return
+    if time_of_day < 7.0 or time_of_day >= 20.0:
+        _show_banner("O mercador está descansando. Ele abre a loja às 07:00.", 4.0)
+        return
+    _update_shop_gold()
+    _update_shop_buttons()
+    shop_panel.visible = true
+
+func _connect_interaction_button() -> void:
+    var button := _find_interaction_button(get_tree().root)
+    if is_instance_valid(button) and not button.pressed.is_connected(_on_interaction_pressed):
+        button.pressed.connect(_on_interaction_pressed)
+
+func _find_interaction_button(node: Node) -> Button:
+    if node is Button and (node as Button).text == "FALAR": return node as Button
+    for child in node.get_children():
+        var found := _find_interaction_button(child)
+        if is_instance_valid(found): return found
+    return null
+
+func _on_interaction_pressed() -> void:
+    if not is_instance_valid(hero) or not is_instance_valid(merchant): return
+    if hero.global_position.distance_to(merchant.global_position) > 4.5: return
+    _hide_regular_dialogue()
+    open_merchant()
+
+func _hide_regular_dialogue() -> void:
+    for candidate in get_tree().root.find_children("*", "PanelContainer", true, false):
+        var panel := candidate as PanelContainer
+        for label_node in panel.find_children("*", "Label", true, false):
+            if (label_node as Label).text == "Eldoria • Conversa":
+                panel.visible = false
+                return
+
+func _panel_style() -> StyleBoxFlat:
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.025, 0.055, 0.075, 0.98)
+    style.border_color = Color(0.76, 0.64, 0.37, 1.0)
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(14)
+    style.content_margin_left = 16.0
+    style.content_margin_right = 16.0
+    style.content_margin_top = 14.0
+    style.content_margin_bottom = 14.0
+    return style
+
+func _style_shop_button(button: Button) -> void:
+    button.add_theme_font_size_override("font_size", 15)
+    button.add_theme_color_override("font_color", Color(0.97, 0.95, 0.84))
+    button.add_theme_stylebox_override("normal", _panel_style())
+    button.add_theme_stylebox_override("hover", _panel_style())
+    button.add_theme_stylebox_override("pressed", _panel_style())
+    button.focus_mode = Control.FOCUS_NONE
+
+func _create_rain_effect() -> void:
+    rain_particles = GPUParticles3D.new()
+    rain_particles.name = "RainParticles"
+    rain_particles.amount = 180
+    rain_particles.lifetime = 1.25
+    rain_particles.emitting = false
+    rain_particles.local_coords = true
+    rain_particles.visibility_aabb = AABB(Vector3(-14.0, -10.0, -14.0), Vector3(28.0, 22.0, 28.0))
+    var process := ParticleProcessMaterial.new()
+    process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+    process.emission_box_extents = Vector3(12.0, 7.0, 12.0)
+    process.direction = Vector3(0.0, -1.0, 0.0)
+    process.gravity = Vector3(0.0, -5.0, 0.0)
+    process.initial_velocity_min = 13.0
+    process.initial_velocity_max = 17.0
+    process.scale_min = 0.7
+    process.scale_max = 1.0
+    rain_particles.process_material = process
+    var drop := BoxMesh.new()
+    drop.size = Vector3(0.018, 0.22, 0.018)
+    rain_particles.draw_pass_1 = drop
+    add_child(rain_particles)
+
+func _create_ambient_audio() -> void:
+    ambient_player = AudioStreamPlayer.new()
+    var generator := AudioStreamGenerator.new()
+    generator.mix_rate = AMBIENT_RATE
+    generator.buffer_length = 0.6
+    ambient_player.stream = generator
+    ambient_player.volume_db = -22.0
+    add_child(ambient_player)
+    ambient_player.play()
+    ambient_playback = ambient_player.get_stream_playback() as AudioStreamGeneratorPlayback
+
+func _fill_ambient_audio() -> void:
+    if not is_instance_valid(ambient_playback) or ambient_playback.get_frames_available() < AMBIENT_CHUNK: return
+    var buffer := PackedVector2Array()
+    buffer.resize(AMBIENT_CHUNK)
+    var night := not is_daytime()
+    var rainy := weather == "Chuva" or weather == "Tempestade"
+    for i in range(AMBIENT_CHUNK):
+        var noise := ambience_rng.randf_range(-1.0, 1.0)
+        var sample := noise * (0.010 if rainy else 0.0035)
+        var frequency := 190.0 if night else 880.0
+        ambient_phase = fposmod(ambient_phase + frequency / AMBIENT_RATE, 1.0)
+        var tone := sin(ambient_phase * TAU)
+        if night:
+            sample += tone * 0.006
+        elif i % 180 < 34:
+            sample += tone * 0.009
+        buffer[i] = Vector2(clampf(sample, -0.035, 0.035), clampf(sample, -0.035, 0.035))
+    ambient_playback.push_buffer(buffer)
+
+func _find_world_environment(node: Node) -> WorldEnvironment:
+    if node is WorldEnvironment: return node as WorldEnvironment
+    for child in node.get_children():
+        var found := _find_world_environment(child)
+        if is_instance_valid(found): return found
+    return null
+
+func _find_sun(node: Node) -> DirectionalLight3D:
+    if node is DirectionalLight3D: return node as DirectionalLight3D
+    for child in node.get_children():
+        var found := _find_sun(child)
+        if is_instance_valid(found): return found
+    return null
