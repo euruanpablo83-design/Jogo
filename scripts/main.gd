@@ -58,6 +58,7 @@ var population_timer: float = 2.0
 var hostile_respawn_timer: float = -1.0
 var spawn_rng := RandomNumberGenerator.new()
 var grass_patch_mesh: ArrayMesh
+var glb_scene_cache: Dictionary = {}
 var chunk_profile: Dictionary = {}
 var profile_last_checkpoint_usec: int = 0
 var profile_frame_work_usec: int = 0
@@ -199,6 +200,23 @@ func _profile_add(stage: String, elapsed_usec: int) -> void:
 
 func _profile_object(stage: String, started_usec: int) -> void:
     _profile_add(stage, Time.get_ticks_usec() - started_usec)
+
+
+func _get_cached_glb(path: String, profile_stage: String) -> PackedScene:
+    if glb_scene_cache.has(path):
+        return glb_scene_cache[path] as PackedScene
+    var load_timer_usec := Time.get_ticks_usec()
+    var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+    _profile_object(profile_stage, load_timer_usec)
+    glb_scene_cache[path] = packed
+    return packed
+
+
+func _chunk_object_checkpoint(frame_start_usec: int, stage: String = "objetos_e_multimesh") -> int:
+    # Respeita o orçamento e força uma fronteira de frame antes de cada criação.
+    await _chunk_budget_checkpoint(frame_start_usec, stage)
+    await get_tree().process_frame
+    return Time.get_ticks_usec()
 
 func _profiled_tree(pos: Vector3, parent: Node3D) -> void:
     var started := Time.get_ticks_usec()
@@ -384,6 +402,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     terrain_ready_chunks[coord] = true
 
     if coord.y == 0:
+        frame_start_usec = await _chunk_object_checkpoint(frame_start_usec, "caminho")
         frame_start_usec = await _create_dirt_path(chunk, frame_start_usec)
         if not _chunk_generation_is_current(coord, chunk):
             active_chunk_generations = maxi(0, active_chunk_generations - 1)
@@ -392,7 +411,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = int(hash("%d:%d:Eldoria" % [coord.x, coord.y]))
     var grass_transforms: Array[Transform3D] = []
-    for i in range(16):
+    for i in range(8):
         frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec, "objetos_e_multimesh")
         if not _chunk_generation_is_current(coord, chunk):
             active_chunk_generations = maxi(0, active_chunk_generations - 1)
@@ -405,30 +424,39 @@ func _generate_chunk(coord: Vector2i) -> void:
         var biome_name := _biome_at(chunk.position.x + local.x, chunk.position.z + local.z)
         if biome_name == "Deserto":
             if roll < 0.18:
+                frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
                 _profiled_rock(local, chunk)
             elif roll < 0.34:
+                frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
                 _profiled_bush(local, chunk)
             else:
                 _profiled_grass(local, chunk, grass_transforms)
         elif biome_name == "Montanhas":
             if roll < 0.16:
+                frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
                 _profiled_tree(local, chunk)
             elif roll < 0.72:
+                frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
                 _profiled_rock(local, chunk)
             else:
                 _profiled_grass(local, chunk, grass_transforms)
         elif biome_name == "Planícies":
             if roll < 0.18:
+                frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
                 _profiled_tree(local, chunk)
             elif roll < 0.36:
+                frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
                 _profiled_bush(local, chunk)
             else:
                 _profiled_grass(local, chunk, grass_transforms)
         elif roll < 0.43:
+            frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
             _profiled_tree(local, chunk)
         elif roll < 0.68:
+            frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
             _profiled_bush(local, chunk)
         elif roll < 0.84:
+            frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
             _profiled_rock(local, chunk)
         else:
             _profiled_grass(local, chunk, grass_transforms)
@@ -441,6 +469,7 @@ func _generate_chunk(coord: Vector2i) -> void:
         var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
         hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
         if hill_pos.length() > 7.0:
+            frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
             _profiled_hill(hill_pos, rng, chunk)
 
     if coord == Vector2i.ZERO:
@@ -455,6 +484,7 @@ func _generate_chunk(coord: Vector2i) -> void:
             return
         var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
         ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
+        frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
         _profiled_ruin(ruin_pos, chunk, rng)
 
     for i in range(10):
@@ -468,6 +498,7 @@ func _generate_chunk(coord: Vector2i) -> void:
 
     # Preenche o MultiMesh respeitando o mesmo orçamento temporal.
     if not grass_transforms.is_empty():
+        frame_start_usec = await _chunk_object_checkpoint(frame_start_usec)
         var grass_multimesh := MultiMesh.new()
         grass_multimesh.transform_format = MultiMesh.TRANSFORM_3D
         grass_multimesh.mesh = _get_grass_patch_mesh()
@@ -626,7 +657,7 @@ func _create_village(parent: Node3D, frame_start_usec: int) -> int:
         ["res://assets/village/Well.glb", Vector2(4.0, 5.5), 0.0, 0.85]
     ]
     for spec in specs:
-        frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec)
+        frame_start_usec = await _chunk_object_checkpoint(frame_start_usec, "glb_construcao")
         _place_building(str(spec[0]), spec[1], float(spec[2]), float(spec[3]), parent)
     return frame_start_usec
 
@@ -651,9 +682,7 @@ func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> v
 func _place_building(path: String, local_xz: Vector2, rotation_y: float, scale_factor: float, parent: Node3D) -> void:
     if not ResourceLoader.exists(path):
         return
-    var load_timer_usec := Time.get_ticks_usec()
-    var packed := load(path) as PackedScene
-    _profile_object("glb_load_construcao", load_timer_usec)
+    var packed := _get_cached_glb(path, "glb_load_construcao")
     if packed == null:
         return
     var instantiate_timer_usec := Time.get_ticks_usec()
@@ -852,9 +881,7 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     tree_root.rotation.y = rng.randf_range(0.0, TAU)
     tree_root.scale = Vector3.ONE * rng.randf_range(0.88, 1.12)
 
-    var load_timer_usec := Time.get_ticks_usec()
-    var packed := load(model_path) as PackedScene if ResourceLoader.exists(model_path) else null
-    _profile_object("glb_load_arvore", load_timer_usec)
+    var packed := _get_cached_glb(model_path, "glb_load_arvore")
     if packed != null:
         var instantiate_timer_usec := Time.get_ticks_usec()
         var model := packed.instantiate() as Node3D
@@ -947,9 +974,7 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     if biome == "Floresta":
         choices.append_array(["res://assets/nature/Rock_Moss_1.glb", "res://assets/nature/Rock_Moss_2.glb", "res://assets/nature/Rock_Moss_3.glb"])
     var path: String = choices[rng.randi_range(0, choices.size() - 1)]
-    var load_timer_usec := Time.get_ticks_usec()
-    var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
-    _profile_object("glb_load_rocha", load_timer_usec)
+    var packed := _get_cached_glb(path, "glb_load_rocha")
     if packed != null:
         var instantiate_timer_usec := Time.get_ticks_usec()
         var model := packed.instantiate() as Node3D
@@ -1027,9 +1052,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
     if _biome_at(world_x, world_z) == "Neve":
         choices = ["res://assets/nature/Bush_Snow_1.glb"]
     var path: String = choices[rng.randi_range(0, choices.size() - 1)]
-    var load_timer_usec := Time.get_ticks_usec()
-    var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
-    _profile_object("glb_load_arbusto", load_timer_usec)
+    var packed := _get_cached_glb(path, "glb_load_arbusto")
     if packed != null:
         var instantiate_timer_usec := Time.get_ticks_usec()
         var model := packed.instantiate() as Node3D
