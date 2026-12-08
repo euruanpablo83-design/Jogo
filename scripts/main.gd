@@ -37,6 +37,7 @@ var nearby_chest: Node3D
 var inventory_button: Button
 var inventory_panel: PanelContainer
 var inventory_label: Label
+var gear_buttons_container: VBoxContainer
 var camera_yaw: float = 0.785
 var camera_pitch: float = 0.95
 var camera_distance: float = 13.5
@@ -1164,6 +1165,14 @@ func _create_hud() -> void:
     inventory_label.custom_minimum_size = Vector2(360.0, 210.0)
     inventory_label.add_theme_font_size_override("font_size", 15)
     inventory_box.add_child(inventory_label)
+    var gear_title := Label.new()
+    gear_title.text = "EQUIPAMENTOS ENCONTRADOS"
+    gear_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    gear_title.add_theme_font_size_override("font_size", 17)
+    inventory_box.add_child(gear_title)
+    gear_buttons_container = VBoxContainer.new()
+    gear_buttons_container.add_theme_constant_override("separation", 5)
+    inventory_box.add_child(gear_buttons_container)
     var craft_health := Button.new()
     craft_health.text = "CRIAR POÇÃO DE VIDA  (2 ERVAS + 1 ESSÊNCIA)"
     craft_health.pressed.connect(_on_craft_health)
@@ -1471,12 +1480,43 @@ func _on_inventory_changed(items: Dictionary) -> void:
         return
     var lines := ["Materiais e consumíveis:"]
     for item_name in items.keys():
-        lines.append("• %s  × %d" % [str(item_name), int(items[item_name])])
+        if int(items[item_name]) > 0:
+            lines.append("• %s  × %d" % [str(item_name), int(items[item_name])])
     lines.append("")
-    lines.append("Equipamento:")
+    lines.append("Equipamento básico:")
     for slot in hero.equipment.keys():
         lines.append("• %s: %s" % [str(slot), str(hero.equipment[slot])])
+    lines.append("")
+    lines.append("Equipado por raridade:")
+    for slot in hero.gear_equipment.keys():
+        var equipped: Dictionary = hero.gear_equipment[slot]
+        lines.append("• %s: %s" % [str(slot), str(equipped.get("name", "Vazio"))])
     inventory_label.text = "\\n".join(lines)
+
+    if is_instance_valid(gear_buttons_container):
+        for child in gear_buttons_container.get_children():
+            child.queue_free()
+        for gear in hero.gear_inventory:
+            var gear_item: Dictionary = gear
+            var uid := str(gear_item.get("uid", ""))
+            var rarity := str(gear_item.get("rarity", "Comum"))
+            var stats := "ATQ +%d | DEF +%d%% | VIDA +%d" % [
+                int(gear_item.get("damage", 0)),
+                roundi(float(gear_item.get("defense", 0.0)) * 100.0),
+                int(gear_item.get("health", 0))
+            ]
+            var gear_button := Button.new()
+            gear_button.text = "%s • %s\\n%s%s" % [
+                str(gear_item.get("name", "Equipamento")),
+                rarity,
+                stats,
+                " • ENC: " + str(gear_item.get("enchantment", "")) if not str(gear_item.get("enchantment", "")).is_empty() else ""
+            ]
+            gear_button.custom_minimum_size = Vector2(340.0, 58.0)
+            gear_button.add_theme_font_size_override("font_size", 12)
+            gear_button.pressed.connect(func(): hero.equip_gear(uid))
+            _style_hud_button(gear_button)
+            gear_buttons_container.add_child(gear_button)
 
 func _on_interact_pressed() -> void:
     if is_instance_valid(nearby_chest):
