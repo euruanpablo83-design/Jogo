@@ -91,33 +91,61 @@ func _smooth_range(value: float, start_value: float, end_value: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
+func _weather_light_factor() -> float:
+    # O clima reduz a luz direta e ambiente sem apagar completamente o cenário.
+    match weather:
+        "Chuva":
+            return 0.78
+        "Neblina":
+            return 0.84
+        "Tempestade":
+            return 0.62
+        _:
+            return 1.0
+
+
 func _update_day_night(_delta: float) -> void:
-    # Amanhecer gradual entre 05h e 08h; anoitecer gradual entre 17h e 20h.
-    var sunrise := _smooth_range(time_of_day, 5.0, 8.0)
-    var sunset := 1.0 - _smooth_range(time_of_day, 17.0, 20.0)
+    # Amanhecer de 05h a 06h30; anoitecer de 18h a 20h.
+    # A curva fica alinhada com o período de dia exibido no HUD.
+    var sunrise := _smooth_range(time_of_day, 5.0, 6.5)
+    var sunset := 1.0 - _smooth_range(time_of_day, 18.0, 20.0)
     var daylight := clampf(sunrise * sunset, 0.0, 1.0)
+    var weather_factor := _weather_light_factor()
+    var effective_daylight := daylight * weather_factor
 
     if is_instance_valid(world_environment) and world_environment.environment != null:
         var env := world_environment.environment
-        # Luz ambiente nunca zera: mantém leitura mínima do cenário durante a noite.
-        env.ambient_light_energy = lerpf(0.20, 1.10, daylight)
-        env.ambient_light_color = Color(0.24, 0.30, 0.48).lerp(Color(0.78, 0.82, 0.86), daylight)
-        env.tonemap_exposure = lerpf(0.98, 1.12, daylight)
+        # Ambiente claro durante o dia e uma luz azul mínima durante a noite.
+        env.ambient_light_energy = lerpf(0.18, 1.35, effective_daylight)
+        env.ambient_light_color = Color(0.20, 0.25, 0.40).lerp(
+            Color(0.88, 0.91, 0.96), effective_daylight
+        )
+        env.tonemap_exposure = lerpf(1.00, 1.18, effective_daylight)
 
     if is_instance_valid(sun):
-        # DirectionalLight3D emite pelo eixo local -Z. X negativo aponta os raios
-        # para baixo; ao meio-dia chega a -78 graus, iluminando o terreno.
-        var solar_progress := clampf((time_of_day - 5.0) / 15.0, 0.0, 1.0)
+        # O sol nasce por volta das 05h e atinge a elevação máxima às 12h.
+        # O eixo local -Z da DirectionalLight3D aponta os raios para o terreno.
+        var solar_progress := clampf((time_of_day - 5.0) / 14.0, 0.0, 1.0)
         var solar_elevation := sin(solar_progress * PI)
-        sun.rotation_degrees = Vector3(-solar_elevation * 78.0, -32.0, 0.0)
-        sun.light_energy = lerpf(0.0, 1.8, daylight)
-        sun.light_color = Color(0.40, 0.48, 0.72).lerp(Color(1.0, 0.94, 0.82), daylight)
+        sun.rotation_degrees = Vector3(-solar_elevation * 70.0, -32.0, 0.0)
+        sun.light_energy = lerpf(0.02, 2.40, effective_daylight)
+        sun.light_color = Color(0.42, 0.48, 0.68).lerp(
+            Color(1.0, 0.96, 0.86), effective_daylight
+        )
 
     if is_instance_valid(sky_material):
-        sky_material.sky_top_color = Color(0.008, 0.014, 0.045).lerp(Color(0.20, 0.38, 0.60), daylight)
-        sky_material.sky_horizon_color = Color(0.025, 0.035, 0.085).lerp(Color(0.72, 0.82, 0.90), daylight)
-        sky_material.ground_bottom_color = Color(0.012, 0.018, 0.030).lerp(Color(0.16, 0.21, 0.16), daylight)
-        sky_material.ground_horizon_color = Color(0.025, 0.035, 0.065).lerp(Color(0.54, 0.63, 0.50), daylight)
+        sky_material.sky_top_color = Color(0.008, 0.014, 0.045).lerp(
+            Color(0.24, 0.43, 0.68), effective_daylight
+        )
+        sky_material.sky_horizon_color = Color(0.025, 0.035, 0.085).lerp(
+            Color(0.78, 0.86, 0.94), effective_daylight
+        )
+        sky_material.ground_bottom_color = Color(0.012, 0.018, 0.030).lerp(
+            Color(0.18, 0.23, 0.18), effective_daylight
+        )
+        sky_material.ground_horizon_color = Color(0.025, 0.035, 0.065).lerp(
+            Color(0.58, 0.68, 0.54), effective_daylight
+        )
 
 func _update_world_label() -> void:
     if not is_instance_valid(world_label):
