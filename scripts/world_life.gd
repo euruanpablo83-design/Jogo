@@ -128,7 +128,7 @@ func _update_world_label() -> void:
     var ambient_energy := 0.0
     if is_instance_valid(world_environment) and world_environment.environment != null:
         ambient_energy = world_environment.environment.ambient_light_energy
-    world_label.text = "%02d:%02d • %s • %s\\nSol: %.2f  |  Ambiente: %.2f" % [
+    world_label.text = "%02d:%02d • %s • %s\nSol: %.2f  |  Ambiente: %.2f" % [
         hour, minute, "Dia" if is_daytime() else "Noite", weather, sun_energy, ambient_energy
     ]
     _update_shop_gold()
