@@ -204,6 +204,7 @@ func _profile_object(stage: String, started_usec: int) -> void:
 
 func _get_cached_glb(path: String, profile_stage: String) -> PackedScene:
     if glb_scene_cache.has(path):
+        _profile_add(profile_stage + "_cache_hit", 0)
         return glb_scene_cache[path] as PackedScene
     var load_timer_usec := Time.get_ticks_usec()
     var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
@@ -216,7 +217,11 @@ func _chunk_object_checkpoint(frame_start_usec: int, stage: String = "objetos_e_
     # Respeita o orçamento e força uma fronteira de frame antes de cada criação.
     await _chunk_budget_checkpoint(frame_start_usec, stage)
     await get_tree().process_frame
-    return Time.get_ticks_usec()
+    var resumed_usec := Time.get_ticks_usec()
+    # O tempo ocioso do frame de espera não entra no perfil de geração.
+    profile_last_checkpoint_usec = resumed_usec
+    profile_frame_work_usec = 0
+    return resumed_usec
 
 func _profiled_tree(pos: Vector3, parent: Node3D) -> void:
     var started := Time.get_ticks_usec()
