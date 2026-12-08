@@ -23,12 +23,28 @@ var model_instance: Node3D
 var animation_player: AnimationPlayer
 var using_imported_model: bool = false
 
+# IA de combate: cada familia possui ritmo e comportamento proprios.
+var archetype: String = "goblin"
+var special_cooldown: float = 2.0
+var dodge_cooldown: float = 1.0
+var guard_timer: float = 0.0
+var windup_timer: float = 0.0
+var windup_damage: int = 0
+var windup_range: float = 2.0
+var windup_kind: String = ""
+var engaging_player: bool = false
+var alerted: bool = false
+var strafe_direction: float = 1.0
+var strafe_timer: float = 0.0
+var original_model_modulate: Color = Color.WHITE
+
 func _ready() -> void:
     floor_snap_length = 0.85
     floor_max_angle = deg_to_rad(55.0)
     health = max_health
     add_to_group("enemies")
     player = get_tree().get_first_node_in_group("player")
+    _configure_archetype()
     _build_enemy()
     _play_model_animation("idle")
 
@@ -37,56 +53,229 @@ func _physics_process(delta: float) -> void:
         return
     anim_time += delta
     attack_timer = maxf(0.0, attack_timer - delta)
+    special_cooldown = maxf(0.0, special_cooldown - delta)
+    dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+    guard_timer = maxf(0.0, guard_timer - delta)
+    strafe_timer = maxf(0.0, strafe_timer - delta)
+
     if not is_instance_valid(player):
         player = get_tree().get_first_node_in_group("player")
         return
+
     var offset := player.global_position - global_position
     offset.y = 0.0
     var distance := offset.length()
-    if distance > 1.35 and distance < 26.0 and not attack_busy:
-        var direction := offset.normalized()
-        velocity.x = direction.x * move_speed
-        velocity.z = direction.z * move_speed
-        rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
-        if using_imported_model:
-            _play_model_animation("walk")
+    var direction := offset.normalized() if distance > 0.01 else Vector3.FORWARD
+
+    # Um inimigo que detecta o heroi alerta aliados proximos.
+    if distance < 22.0 and not alerted:
+        alerted = true
+        _alert_nearby_allies()
+
+    # No maximo dois inimigos pressionam corpo a corpo; os demais procuram flancos.
+    var nearby_engagers := 0
+    for ally in get_tree().get_nodes_in_group("enemies"):
+        if ally == self or not is_instance_valid(ally) or ally.get("defeated"):
+            continue
+        if ally.global_position.distance_to(player.global_position) < 5.5 and ally.get("engaging_player"):
+            nearby_engagers += 1
+    engaging_player = distance < 3.4 or nearby_engagers < 2
+
+    if windup_timer > 0.0:
+        windup_timer -= delta
+        velocity.x = move_toward(velocity.x, 0.0, move_speed * 7.0 * delta)
+        velocity.z = move_toward(velocity.z, 0.0, move_speed * 7.0 * delta)
+        if windup_timer <= 0.0:
+            _resolve_special_attack()
+    elif not attack_busy and distance < 26.0 and alerted:
+        var move_direction := direction
+        var desired_distance := 1.55
+        if not engaging_player:
+            # Movimento lateral para cercar o jogador sem formar uma fila.
+            if strafe_timer <= 0.0:
+                strafe_direction = -1.0 if randf() < 0.5 else 1.0
+                strafe_timer = randf_range(1.2, 2.4)
+            var tangent := Vector3(-direction.z, 0.0, direction.x) * strafe_direction
+            move_direction = (direction * 0.45 + tangent * 0.9).normalized()
+            desired_distance = 3.0
+        elif archetype == "bat":
+            var tangent := Vector3(-direction.z, 0.0, direction.x) * strafe_direction
+            move_direction = (direction + tangent * 0.28).normalized()
+
+        if distance > desired_distance:
+            velocity.x = move_direction.x * move_speed
+            velocity.z = move_direction.z * move_speed
+            rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
+            if using_imported_model:
+                _play_model_animation("walk")
+            elif is_instance_valid(body_visual):
+                body_visual.position.y = absf(sin(anim_time * 9.0)) * 0.035
         else:
-            body_visual.position.y = absf(sin(anim_time * 9.0)) * 0.035
-    else:
-        velocity.x = move_toward(velocity.x, 0.0, move_speed * 4.0 * delta)
-        velocity.z = move_toward(velocity.z, 0.0, move_speed * 4.0 * delta)
-        if using_imported_model:
-            if not attack_busy:
+            velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
+            velocity.z = move_toward(velocity.z, 0.0, move_speed * 5.0 * delta)
+            if using_imported_model:
                 _play_model_animation("idle")
-        else:
-            body_visual.position.y = absf(sin(anim_time * 2.0)) * 0.012
-    if distance <= 1.65 and attack_timer <= 0.0 and not attack_busy:
-        _perform_attack()
+            elif is_instance_valid(body_visual):
+                body_visual.position.y = absf(sin(anim_time * 2.0)) * 0.012
+
+        if engaging_player and attack_timer <= 0.0 and distance <= _attack_trigger_range():
+            _choose_attack(distance)
+
+        # Goblins tentam sair da linha de um golpe que o jogador iniciou.
+        if archetype == "goblin" and dodge_cooldown <= 0.0 and distance < 3.8 and bool(player.get("attacking")) and randf() < 0.045:
+            _evade_player()
+
+    else:
+        velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
+        velocity.z = move_toward(velocity.z, 0.0, move_speed * 5.0 * delta)
+
     if not is_on_floor():
         velocity.y -= 24.0 * delta
     else:
         velocity.y = 0.0
     move_and_slide()
 
+func _choose_attack(distance: float) -> void:
+    if archetype == "skeleton" and distance > 2.0 and distance <= 4.8 and special_cooldown <= 0.0:
+        _begin_special("skeleton_slam", 0.62, roundi(damage * 1.65), 2.6)
+    elif archetype == "slime" and distance > 2.0 and distance <= 5.0 and special_cooldown <= 0.0:
+        _begin_special("slime_charge", 0.48, roundi(damage * 1.4), 2.5)
+    elif archetype == "bat" and distance <= 3.4 and special_cooldown <= 0.0:
+        _begin_special("bat_swoop", 0.30, roundi(damage * 1.25), 2.2)
+    else:
+        _perform_attack()
+
 func _perform_attack() -> void:
-    attack_timer = 1.45
+    attack_timer = 1.35 if archetype == "goblin" else 1.65
     attack_busy = true
     if using_imported_model:
         _play_model_animation("attack", false)
     var slash := create_tween()
-    slash.tween_property(body_visual, "rotation:z", -0.35, 0.16)
-    slash.tween_property(body_visual, "rotation:z", 0.28, 0.12)
+    if is_instance_valid(body_visual):
+        slash.tween_property(body_visual, "rotation:z", -0.35, 0.13)
+        slash.tween_property(body_visual, "rotation:z", 0.28, 0.12)
     slash.tween_callback(func():
-        if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 1.9 and player.has_method("take_damage"):
+        if is_instance_valid(player) and global_position.distance_to(player.global_position) <= 1.95 and player.has_method("take_damage"):
             player.take_damage(damage)
     )
-    slash.tween_property(body_visual, "rotation:z", 0.0, 0.2)
+    if is_instance_valid(body_visual):
+        slash.tween_property(body_visual, "rotation:z", 0.0, 0.18)
     slash.tween_callback(func(): attack_busy = false)
+
+func _begin_special(kind: String, windup: float, special_damage: int, reach: float) -> void:
+    windup_kind = kind
+    windup_timer = windup
+    windup_damage = special_damage
+    windup_range = reach
+    attack_busy = true
+    attack_timer = 2.1
+    special_cooldown = 5.0 if archetype == "skeleton" else 4.0
+    if using_imported_model:
+        _play_model_animation("attack", false)
+        if is_instance_valid(model_instance):
+            model_instance.modulate = Color(1.0, 0.68, 0.30)
+    elif is_instance_valid(body_material):
+        body_material.albedo_color = Color(1.0, 0.62, 0.20)
+    # A pausa deixa o ataque especial legivel e oferece tempo para esquivar.
+    var warning := create_tween()
+    warning.tween_interval(windup)
+    warning.tween_callback(func():
+        if is_instance_valid(model_instance):
+            model_instance.modulate = original_model_modulate
+        if is_instance_valid(body_material):
+            body_material.albedo_color = Color(0.30, 0.48, 0.20)
+    )
+
+func _resolve_special_attack() -> void:
+    var kind := windup_kind
+    windup_kind = ""
+    if not is_instance_valid(player):
+        attack_busy = false
+        return
+
+    var toward := player.global_position - global_position
+    toward.y = 0.0
+    if toward.length_squared() > 0.01:
+        toward = toward.normalized()
+        rotation.y = atan2(-toward.x, -toward.z)
+
+    if kind == "slime_charge" or kind == "bat_swoop":
+        var dash_distance := 2.1 if kind == "slime_charge" else 1.5
+        global_position += toward * dash_distance
+    elif kind == "skeleton_slam" and is_instance_valid(body_visual):
+        var slam := create_tween()
+        slam.tween_property(body_visual, "scale", Vector3(1.18, 0.82, 1.18), 0.12)
+        slam.tween_property(body_visual, "scale", Vector3.ONE, 0.18)
+
+    if global_position.distance_to(player.global_position) <= windup_range and player.has_method("take_damage"):
+        player.take_damage(windup_damage)
+    attack_busy = false
+
+func _configure_archetype() -> void:
+    var path := model_path.to_lower()
+    if path.contains("skeleton"):
+        archetype = "skeleton"
+        special_cooldown = 2.8
+    elif path.contains("slime"):
+        archetype = "slime"
+        special_cooldown = 2.2
+    elif path.contains("bat"):
+        archetype = "bat"
+        special_cooldown = 1.8
+        strafe_direction = -1.0
+    else:
+        archetype = "goblin"
+        special_cooldown = 2.0
+
+func _attack_trigger_range() -> float:
+    match archetype:
+        "skeleton":
+            return 4.8
+        "slime":
+            return 5.0
+        "bat":
+            return 3.4
+        _:
+            return 2.0
+
+func _alert_nearby_allies() -> void:
+    for ally in get_tree().get_nodes_in_group("enemies"):
+        if ally == self or not is_instance_valid(ally) or ally.get("defeated"):
+            continue
+        if ally.global_position.distance_to(global_position) <= 12.0:
+            ally.set("alerted", true)
+
+func _evade_player() -> void:
+    dodge_cooldown = 3.2
+    var away := global_position - player.global_position
+    away.y = 0.0
+    if away.length_squared() < 0.01:
+        away = Vector3.RIGHT
+    var side := Vector3(-away.z, 0.0, away.x)
+    if randf() < 0.5:
+        side = -side
+    velocity.x = side.normalized().x * move_speed * 3.2
+    velocity.z = side.normalized().z * move_speed * 3.2
+    global_position += side.normalized() * 0.65
+    if is_instance_valid(body_visual):
+        var dodge_tween := create_tween()
+        dodge_tween.tween_property(body_visual, "rotation:z", 0.45, 0.08)
+        dodge_tween.tween_property(body_visual, "rotation:z", 0.0, 0.16)
 
 func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void:
     if defeated:
         return
-    health -= amount
+    var incoming_damage := amount
+    if guard_timer > 0.0:
+        incoming_damage = maxi(1, roundi(float(amount) * 0.35))
+    elif archetype == "skeleton" and health <= max_health * 0.45 and randf() < 0.18:
+        guard_timer = 0.85
+        incoming_damage = maxi(1, roundi(float(amount) * 0.45))
+        if is_instance_valid(model_instance):
+            model_instance.modulate = Color(0.55, 0.78, 1.0)
+        elif is_instance_valid(body_material):
+            body_material.albedo_color = Color(0.35, 0.62, 0.92)
+    health -= incoming_damage
     if attacker_position != Vector3.ZERO:
         var push := (global_position - attacker_position).normalized()
         global_position += push * 0.28
