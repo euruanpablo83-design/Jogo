@@ -245,7 +245,7 @@ func _profile_finish_chunk(coord: Vector2i) -> void:
         parts.append("%s %.2fms x%d" % [str(key), float(times[key]) / 1000.0, int(counts.get(key, 0))])
     parts.sort()
     profile_last_report = "Chunk %d,%d | pior fatia %.2fms | %s" % [
-        coord.x, coord.y, float(profile_worst_frame_usec) / 1000.0, " ; ".join(parts)
+        coord.x, coord.y, float(profile_worst_frame_usec) / 1000.0, profile_worst_frame_stage + " | " + " ; ".join(parts)
     ]
     print("[CHUNK PROFILER] ", profile_last_report)
     chunk_profile.clear()
@@ -264,6 +264,7 @@ func _chunk_budget_checkpoint(frame_start_usec: int, stage: String = "geracao") 
     profile_frame_work_usec += slice_usec
     if profile_frame_work_usec > profile_worst_frame_usec:
         profile_worst_frame_usec = profile_frame_work_usec
+        profile_worst_frame_stage = stage
     profile_last_checkpoint_usec = now_usec
     if now_usec - frame_start_usec >= CHUNK_FRAME_BUDGET_USEC:
         profile_frame_work_usec = 0
@@ -328,7 +329,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
     _profile_object("malha_normais_commit", mesh_timer_usec)
-    frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec, "objetos_e_multimesh")
+    frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec, "malha_commit")
     if not _chunk_generation_is_current(coord, chunk):
         active_chunk_generations = maxi(0, active_chunk_generations - 1)
         return
