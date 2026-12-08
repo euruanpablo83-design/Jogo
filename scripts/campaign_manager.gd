@@ -102,8 +102,8 @@ func _create_ui() -> void:
     dialogue_panel.anchor_bottom = 0.5
     dialogue_panel.offset_left = -235.0
     dialogue_panel.offset_right = 235.0
-    dialogue_panel.offset_top = -135.0
-    dialogue_panel.offset_bottom = 135.0
+    dialogue_panel.offset_top = -155.0
+    dialogue_panel.offset_bottom = 155.0
     dialogue_panel.visible = false
     dialogue_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.075, 0.98), Color(0.76, 0.64, 0.37, 1.0)))
     layer.add_child(dialogue_panel)
@@ -244,7 +244,6 @@ func _update_tracker() -> void:
             tracker_text.text = "Objetivo final: encontre e derrote o Guardião das Ruínas!"
         3:
             tracker_text.text = "Concluído! Eldoria está protegida.\nRecompensa: 250 XP"
-    tracker_panel.visible = quest_state != 3 or true
 
 func _on_enemy_defeated(enemy: Node3D) -> void:
     if not is_instance_valid(enemy):
