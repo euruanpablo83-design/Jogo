@@ -1,4 +1,6 @@
 extends Node3D
+
+const LootScript = preload("res://scripts/loot_system.gd")
 class_name EldoriaTreasureChest
 
 var opened: bool = false
@@ -68,17 +70,12 @@ func open(player: Node) -> String:
     if is_instance_valid(lid_pivot):
         var tween := create_tween()
         tween.tween_property(lid_pivot, "rotation:x", -1.35, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    var drops := [
-        ["Madeira", randi_range(3, 7)],
-        ["Pedra", randi_range(2, 6)],
-        ["Erva", randi_range(2, 5)],
-        ["Minério de Ferro", randi_range(1, 4)],
-        ["Essência de Slime", randi_range(1, 3)]
-    ]
-    var reward: Array = drops.pick_random()
-    player.call("add_item", String(reward[0]), int(reward[1]))
+    var reward: Dictionary = LootScript.roll_chest_drop()
+    var reward_name := str(player.call("receive_loot", reward)) if player.has_method("receive_loot") else str(reward.get("name", "Tesouro"))
+    if reward.get("type", "") == "material":
+        player.call("add_item", reward_name, 0)
     if randf() < 0.35:
         player.call("add_item", "Poção de Vida", 1)
     player.call("gain_experience", 12)
     chest_material.albedo_color = Color(0.22, 0.19, 0.12)
-    return "Baú aberto: %s × %d" % [str(reward[0]), int(reward[1])]
+    return "Baú aberto: %s" % reward_name
