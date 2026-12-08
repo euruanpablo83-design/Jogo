@@ -45,6 +45,8 @@ var right_leg: Node3D
 var locomotion_blend: float = 0.0
 var hero_model: Node3D
 var hero_animation_player: AnimationPlayer
+var is_defeated: bool = false
+var defeat_panel: PanelContainer
 
 func _ready() -> void:
     floor_snap_length = 0.85
@@ -53,12 +55,15 @@ func _ready() -> void:
     add_to_group("player")
     visible = true
     _build_character()
+    _create_defeat_screen()
     health_changed.emit(health, max_health)
     experience_changed.emit(experience, level * 100, level)
     mana_changed.emit(int(mana), max_mana)
     inventory_changed.emit(inventory.duplicate())
 
 func _physics_process(delta: float) -> void:
+    if is_defeated:
+        return
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     invulnerability = maxf(0.0, invulnerability - delta)
     dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
@@ -139,7 +144,7 @@ func _animate_locomotion(delta: float, speed: float) -> void:
         right_leg.rotation.x = lerpf(right_leg.rotation.x, 0.0, delta * 8.0)
 
 func attack() -> void:
-    if attack_cooldown > 0.0 or attacking:
+    if is_defeated or attack_cooldown > 0.0 or attacking:
         return
     attack_cooldown = 0.58
     attacking = true
@@ -320,7 +325,7 @@ func load_game() -> bool:
     return true
 
 func _unhandled_input(event: InputEvent) -> void:
-    if not (event is InputEventKey) or not event.pressed or event.echo:
+    if is_defeated or not (event is InputEventKey) or not event.pressed or event.echo:
         return
     match event.keycode:
         KEY_SHIFT:
@@ -407,7 +412,7 @@ func _finish_attack_animation() -> void:
     attacking = false
 
 func take_damage(amount: int) -> void:
-    if invulnerability > 0.0:
+    if is_defeated or invulnerability > 0.0:
         return
     var final_damage := maxi(1, roundi(float(amount) * (1.0 - damage_reduction)))
     health = maxi(0, health - final_damage)
@@ -419,9 +424,101 @@ func take_damage(amount: int) -> void:
     flash.tween_property(hit_flash, "albedo_color", Color(1.0, 0.18, 0.12), 0.07)
     flash.tween_property(hit_flash, "albedo_color", Color(0.22, 0.34, 0.48), 0.22)
     if health <= 0:
-        health = max_health
-        global_position = Vector3.ZERO
-        health_changed.emit(health, max_health)
+        health = 0
+        is_defeated = true
+        velocity = Vector3.ZERO
+        attacking = false
+        dodge_timer = 0.0
+        _show_defeat_screen()
+
+func _create_defeat_screen() -> void:
+    var layer := CanvasLayer.new()
+    layer.name = "DefeatScreenLayer"
+    layer.layer = 20
+    layer.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(layer)
+
+    defeat_panel = PanelContainer.new()
+    defeat_panel.name = "DefeatPanel"
+    defeat_panel.anchor_left = 0.5
+    defeat_panel.anchor_right = 0.5
+    defeat_panel.anchor_top = 0.5
+    defeat_panel.anchor_bottom = 0.5
+    defeat_panel.offset_left = -205.0
+    defeat_panel.offset_right = 205.0
+    defeat_panel.offset_top = -125.0
+    defeat_panel.offset_bottom = 125.0
+    defeat_panel.visible = false
+    defeat_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+
+    var panel_style := StyleBoxFlat.new()
+    panel_style.bg_color = Color(0.025, 0.045, 0.065, 0.97)
+    panel_style.border_color = Color(0.72, 0.24, 0.18, 0.95)
+    panel_style.set_border_width_all(2)
+    panel_style.set_corner_radius_all(16)
+    panel_style.content_margin_left = 22.0
+    panel_style.content_margin_right = 22.0
+    panel_style.content_margin_top = 18.0
+    panel_style.content_margin_bottom = 18.0
+    defeat_panel.add_theme_stylebox_override("panel", panel_style)
+    layer.add_child(defeat_panel)
+
+    var content := VBoxContainer.new()
+    content.add_theme_constant_override("separation", 14)
+    defeat_panel.add_child(content)
+
+    var title := Label.new()
+    title.text = "VOCÊ FOI DERROTADO"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 24)
+    title.add_theme_color_override("font_color", Color(1.0, 0.48, 0.36))
+    content.add_child(title)
+
+    var description := Label.new()
+    description.text = "Sua jornada ainda não terminou. Recupere suas forças e tente novamente."
+    description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    description.custom_minimum_size = Vector2(340.0, 64.0)
+    description.add_theme_font_size_override("font_size", 15)
+    description.add_theme_color_override("font_color", Color(0.88, 0.90, 0.88))
+    content.add_child(description)
+
+    var respawn_button := Button.new()
+    respawn_button.text = "RENASCER"
+    respawn_button.custom_minimum_size = Vector2(0.0, 48.0)
+    respawn_button.add_theme_font_size_override("font_size", 18)
+    respawn_button.pressed.connect(_respawn_after_defeat)
+    content.add_child(respawn_button)
+
+func _show_defeat_screen() -> void:
+    if is_instance_valid(defeat_panel):
+        defeat_panel.visible = true
+        get_tree().paused = true
+
+func _respawn_after_defeat() -> void:
+    if not is_defeated:
+        return
+    get_tree().paused = false
+    defeat_panel.visible = false
+    is_defeated = false
+    health = max_health
+    mana = float(max_mana)
+    global_position = Vector3(0.0, 0.04, 0.0)
+    velocity = Vector3.ZERO
+    attack_cooldown = 0.0
+    attacking = false
+    combo_step = 0
+    dodge_timer = 0.0
+    dodge_cooldown = 0.0
+    invulnerability = 2.0
+    fireball_cooldown = 0.0
+    blast_cooldown = 0.0
+    blink_cooldown = 0.0
+    health_changed.emit(health, max_health)
+    mana_changed.emit(max_mana, max_mana)
+    spell_message.emit("Você voltou à aventura!")
+    if is_instance_valid(hero_animation_player):
+        _play_hero_animation("idle")
 
 func gain_experience(amount: int) -> void:
     experience += amount
