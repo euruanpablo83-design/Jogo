@@ -32,6 +32,7 @@ var damage_reduction: float = 0.0
 
 var health: int = 112
 var experience: int = 50
+var gold: int = 100
 var level: int = 3
 var attack_cooldown: float = 0.0
 var invulnerability: float = 0.0
@@ -351,6 +352,7 @@ func save_game() -> bool:
     save.set_value("player", "max_health", max_health)
     save.set_value("player", "mana", mana)
     save.set_value("player", "experience", experience)
+    save.set_value("player", "gold", gold)
     save.set_value("player", "level", level)
     save.set_value("player", "attack_damage", attack_damage)
     save.set_value("player", "damage_reduction", damage_reduction)
@@ -376,6 +378,7 @@ func load_game() -> bool:
     health = clampi(int(save.get_value("player", "health", health)), 1, max_health)
     mana = clampf(float(save.get_value("player", "mana", mana)), 0.0, float(max_mana))
     experience = int(save.get_value("player", "experience", experience))
+    gold = maxi(0, int(save.get_value("player", "gold", gold)))
     level = maxi(1, int(save.get_value("player", "level", level)))
     attack_damage = int(save.get_value("player", "attack_damage", attack_damage))
     damage_reduction = clampf(float(save.get_value("player", "damage_reduction", damage_reduction)), 0.0, 0.6)
