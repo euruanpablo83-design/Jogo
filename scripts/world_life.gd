@@ -179,7 +179,7 @@ func _show_banner(message: String, duration: float) -> void:
 func _create_merchant() -> void:
     var npc := NPCScript.new()
     npc.name = "Mercador_Dario"
-    npc.is_merchant = true
+    npc.set("is_merchant", true)
     npc.add_to_group("merchants")
     var model_path := "res://assets/npcs/Knight.glb"
     if ResourceLoader.exists(model_path):
