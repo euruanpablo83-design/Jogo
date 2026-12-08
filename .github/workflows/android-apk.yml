@@ -126,10 +126,10 @@ jobs:
           test ${#png_files[@]} -ge 2
           echo "Kenney UI PNG candidates:"
           printf '%s\n' "${png_files[@]:0:30}"
-          panel_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*panel*.png' | sort | head -n 1)"
-          button_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*.png' ! -iname '*pressed*' | sort | head -n 1)"
-          pressed_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*pressed*.png' | sort | head -n 1)"
-          font_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*.ttf' | sort | head -n 1)"
+          panel_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*panel*.png' -print -quit)"
+          button_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*.png' ! -iname '*pressed*' -print -quit)"
+          pressed_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*button*pressed*.png' -print -quit)"
+          font_file="$(find /tmp/kenney-ui/unpacked -type f -iname '*.ttf' -print -quit)"
           if [ -z "$panel_file" ]; then panel_file="${png_files[0]}"; fi
           if [ -z "$button_file" ]; then button_file="${png_files[1]}"; fi
           cp "$panel_file" assets/ui/panel.png
@@ -146,9 +146,9 @@ jobs:
             curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_2K-JPG.zip" -o "/tmp/eldoria-pbr/${material}.zip"
             mkdir -p "/tmp/eldoria-pbr/${material}"
             unzip -q "/tmp/eldoria-pbr/${material}.zip" -d "/tmp/eldoria-pbr/${material}"
-            color_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Color.jpg' | head -n 1)"
-            normal_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_NormalGL.jpg' | head -n 1)"
-            roughness_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Roughness.jpg' | head -n 1)"
+            color_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Color.jpg' -print -quit)"
+            normal_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_NormalGL.jpg' -print -quit)"
+            roughness_map="$(find "/tmp/eldoria-pbr/${material}" -type f -iname '*_Roughness.jpg' -print -quit)"
             test -n "$color_map" && test -n "$normal_map" && test -n "$roughness_map"
             cp "$color_map" "assets/textures/${material}.jpg"
             cp "$normal_map" "assets/textures/${material}_normal.jpg"
@@ -169,9 +169,9 @@ jobs:
             curl -fL --retry 3 "https://ambientcg.com/get?file=${material}_2K-JPG.zip" -o "/tmp/eldoria-nature-pbr/${material}.zip"
             mkdir -p "/tmp/eldoria-nature-pbr/${material}"
             unzip -q "/tmp/eldoria-nature-pbr/${material}.zip" -d "/tmp/eldoria-nature-pbr/${material}"
-            color_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_Color.jpg' | head -n 1)"
-            normal_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_NormalGL.jpg' | head -n 1)"
-            roughness_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_Roughness.jpg' | head -n 1)"
+            color_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_Color.jpg' -print -quit)"
+            normal_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_NormalGL.jpg' -print -quit)"
+            roughness_map="$(find "/tmp/eldoria-nature-pbr/${material}" -type f -iname '*_Roughness.jpg' -print -quit)"
             test -n "$color_map" && test -n "$normal_map" && test -n "$roughness_map"
             target="TreeBark"
             if [ "$material" = "Foliage001" ]; then target="TreeFoliage"; fi
