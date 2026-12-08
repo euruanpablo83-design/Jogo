@@ -299,6 +299,11 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
         var hero := get_tree().get_first_node_in_group("player")
         if is_instance_valid(hero) and hero.has_method("gain_experience"):
             hero.gain_experience(experience_reward)
+        if is_instance_valid(hero) and hero.get("gold") != null:
+            var coins := randi_range(3, 8)
+            hero.set("gold", int(hero.get("gold")) + coins)
+            if hero.has_signal("spell_message"):
+                hero.emit_signal("spell_message", "Você encontrou %d moedas" % coins)
         defeated_signal.emit(self)
         if is_instance_valid(hero) and hero.has_method("receive_loot"):
             var drop: Dictionary = LootScript.roll_enemy_drop(model_path)
