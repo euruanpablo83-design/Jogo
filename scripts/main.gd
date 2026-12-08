@@ -58,6 +58,12 @@ var population_timer: float = 2.0
 var hostile_respawn_timer: float = -1.0
 var spawn_rng := RandomNumberGenerator.new()
 var grass_patch_mesh: ArrayMesh
+var chunk_profile: Dictionary = {}
+var profile_last_checkpoint_usec: int = 0
+var profile_frame_work_usec: int = 0
+var profile_worst_frame_usec: int = 0
+var profile_worst_frame_stage: String = ""
+var profile_last_report: String = "Aguardando geração de chunk"
 const MAX_HOSTILES: int = 7
 const MAX_WILDLIFE: int = 3
 const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
@@ -180,10 +186,55 @@ func _process_chunk_generation() -> void:
     _generate_chunk(coord)
 
 
+func _profile_add(stage: String, elapsed_usec: int) -> void:
+    if chunk_profile.is_empty():
+        return
+    var times: Dictionary = chunk_profile.get("times", {})
+    times[stage] = int(times.get(stage, 0)) + maxi(0, elapsed_usec)
+    chunk_profile["times"] = times
+    var counts: Dictionary = chunk_profile.get("counts", {})
+    counts[stage] = int(counts.get(stage, 0)) + 1
+    chunk_profile["counts"] = counts
+
+
+func _profile_object(stage: String, started_usec: int) -> void:
+    _profile_add(stage, Time.get_ticks_usec() - started_usec)
+
+
+func _profile_finish_chunk(coord: Vector2i) -> void:
+    var times: Dictionary = chunk_profile.get("times", {})
+    var counts: Dictionary = chunk_profile.get("counts", {})
+    var parts: Array[String] = []
+    for key in times.keys():
+        parts.append("%s %.2fms x%d" % [str(key), float(times[key]) / 1000.0, int(counts.get(key, 0))])
+    parts.sort()
+    profile_last_report = "Chunk %d,%d | pior fatia %.2fms | %s" % [
+        coord.x, coord.y, float(profile_worst_frame_usec) / 1000.0, " ; ".join(parts)
+    ]
+    print("[CHUNK PROFILER] ", profile_last_report)
+    chunk_profile.clear()
+    profile_last_checkpoint_usec = 0
+    profile_frame_work_usec = 0
+    profile_worst_frame_usec = 0
+    profile_worst_frame_stage = ""
+
+
 func _chunk_budget_checkpoint(frame_start_usec: int) -> int:
-    if Time.get_ticks_usec() - frame_start_usec >= CHUNK_FRAME_BUDGET_USEC:
+    var now_usec := Time.get_ticks_usec()
+    if profile_last_checkpoint_usec == 0:
+        profile_last_checkpoint_usec = frame_start_usec
+    var slice_usec := maxi(0, now_usec - profile_last_checkpoint_usec)
+    _profile_add("geracao_terreno_colisao", slice_usec)
+    profile_frame_work_usec += slice_usec
+    if profile_frame_work_usec > profile_worst_frame_usec:
+        profile_worst_frame_usec = profile_frame_work_usec
+    profile_last_checkpoint_usec = now_usec
+    if now_usec - frame_start_usec >= CHUNK_FRAME_BUDGET_USEC:
+        profile_frame_work_usec = 0
         await get_tree().process_frame
-        return Time.get_ticks_usec()
+        var resumed_usec := Time.get_ticks_usec()
+        profile_last_checkpoint_usec = resumed_usec
+        return resumed_usec
     return frame_start_usec
 
 
@@ -192,6 +243,11 @@ func _chunk_generation_is_current(coord: Vector2i, chunk: Node3D) -> bool:
 
 func _generate_chunk(coord: Vector2i) -> void:
     active_chunk_generations += 1
+    chunk_profile = {"times": {}, "counts": {}}
+    profile_last_checkpoint_usec = Time.get_ticks_usec()
+    profile_frame_work_usec = 0
+    profile_worst_frame_usec = 0
+    profile_worst_frame_stage = ""
     var frame_start_usec := Time.get_ticks_usec()
     var chunk := Node3D.new()
     chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
@@ -232,8 +288,10 @@ func _generate_chunk(coord: Vector2i) -> void:
                 return
 
     # Estas duas chamadas são indivisíveis no Godot; o checkpoint limita o restante.
+    var mesh_timer_usec := Time.get_ticks_usec()
     terrain_tool.generate_normals()
     var terrain_mesh := terrain_tool.commit()
+    _profile_object("malha_normais_commit", mesh_timer_usec)
     frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec)
     if not _chunk_generation_is_current(coord, chunk):
         active_chunk_generations = maxi(0, active_chunk_generations - 1)
@@ -258,6 +316,7 @@ func _generate_chunk(coord: Vector2i) -> void:
     height_shape.map_width = GRID + 1
     height_shape.map_depth = GRID + 1
     var height_data := PackedFloat32Array()
+    var collision_timer_usec := Time.get_ticks_usec()
     for hz in range(GRID + 1):
         for hx in range(GRID + 1):
             var sample_x := chunk.position.x - CHUNK_SIZE * 0.5 + float(hx) * STEP
@@ -268,10 +327,13 @@ func _generate_chunk(coord: Vector2i) -> void:
                 active_chunk_generations = maxi(0, active_chunk_generations - 1)
                 return
 
+    _profile_object("colisao_amostras", collision_timer_usec)
+    var collision_commit_timer_usec := Time.get_ticks_usec()
     height_shape.map_data = height_data
     terrain_collision.shape = height_shape
     terrain_collision.scale = Vector3(STEP, 1.0, STEP)
     ground.add_child(terrain_collision)
+    _profile_object("colisao_shape_registro", collision_commit_timer_usec)
 
     var safety_visual := MeshInstance3D.new()
     var safety_mesh := PlaneMesh.new()
@@ -308,14 +370,22 @@ func _generate_chunk(coord: Vector2i) -> void:
         var biome_name := _biome_at(chunk.position.x + local.x, chunk.position.z + local.z)
         if biome_name == "Deserto":
             if roll < 0.18:
+                var item_timer_usec := Time.get_ticks_usec()
                 _create_rock(local, chunk)
+                _profile_object("obj_rocha", item_timer_usec)
             elif roll < 0.34:
+                var item_timer_usec := Time.get_ticks_usec()
                 _create_bush(local, chunk)
+                _profile_object("obj_arbusto", item_timer_usec)
             else:
+                var item_timer_usec := Time.get_ticks_usec()
                 _create_grass_patch(local, chunk, grass_transforms)
+                _profile_object("obj_grama", item_timer_usec)
         elif biome_name == "Montanhas":
             if roll < 0.16:
+                var item_timer_usec := Time.get_ticks_usec()
                 _create_tree(local, chunk)
+                _profile_object("obj_arvore", item_timer_usec)
             elif roll < 0.72:
                 _create_rock(local, chunk)
             else:
@@ -344,7 +414,9 @@ func _generate_chunk(coord: Vector2i) -> void:
         var hill_pos := Vector3(rng.randf_range(-12.0, 12.0), 0.0, rng.randf_range(-12.0, 12.0))
         hill_pos.y = _terrain_height(chunk.position.x + hill_pos.x, chunk.position.z + hill_pos.z)
         if hill_pos.length() > 7.0:
+            var item_timer_usec := Time.get_ticks_usec()
             _create_terrain_hill(hill_pos, rng, chunk)
+            _profile_object("obj_relevo", item_timer_usec)
 
     if coord == Vector2i.ZERO:
         frame_start_usec = await _create_village(chunk, frame_start_usec)
@@ -358,7 +430,9 @@ func _generate_chunk(coord: Vector2i) -> void:
             return
         var ruin_pos := Vector3(rng.randf_range(-11.0, 11.0), 0.0, rng.randf_range(-11.0, 11.0))
         ruin_pos.y = _terrain_height(chunk.position.x + ruin_pos.x, chunk.position.z + ruin_pos.z)
+        var item_timer_usec := Time.get_ticks_usec()
         _create_ruin(ruin_pos, chunk, rng)
+        _profile_object("obj_ruina", item_timer_usec)
 
     for i in range(10):
         frame_start_usec = await _chunk_budget_checkpoint(frame_start_usec)
@@ -367,7 +441,9 @@ func _generate_chunk(coord: Vector2i) -> void:
             return
         var grass_pos := Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
         grass_pos.y = _terrain_height(chunk.position.x + grass_pos.x, chunk.position.z + grass_pos.z)
+        var item_timer_usec := Time.get_ticks_usec()
         _create_grass_patch(grass_pos, chunk, grass_transforms)
+        _profile_object("obj_grama_extra", item_timer_usec)
 
     # Preenche o MultiMesh respeitando o mesmo orçamento temporal.
     if not grass_transforms.is_empty():
@@ -392,6 +468,7 @@ func _generate_chunk(coord: Vector2i) -> void:
         chunk.add_child(grass_instance)
 
     generated_chunks[coord] = true
+    _profile_finish_chunk(coord)
     active_chunk_generations = maxi(0, active_chunk_generations - 1)
 
 
@@ -553,10 +630,14 @@ func _create_ruin(pos: Vector3, parent: Node3D, rng: RandomNumberGenerator) -> v
 func _place_building(path: String, local_xz: Vector2, rotation_y: float, scale_factor: float, parent: Node3D) -> void:
     if not ResourceLoader.exists(path):
         return
+    var load_timer_usec := Time.get_ticks_usec()
     var packed := load(path) as PackedScene
+    _profile_object("glb_load_construcao", load_timer_usec)
     if packed == null:
         return
+    var instantiate_timer_usec := Time.get_ticks_usec()
     var structure := packed.instantiate() as Node3D
+    _profile_object("glb_instantiate_construcao", instantiate_timer_usec)
     if structure == null:
         return
     structure.position = Vector3(
@@ -748,9 +829,13 @@ func _create_tree(pos: Vector3, parent: Node3D = null) -> void:
     tree_root.rotation.y = rng.randf_range(0.0, TAU)
     tree_root.scale = Vector3.ONE * rng.randf_range(0.88, 1.12)
 
+    var load_timer_usec := Time.get_ticks_usec()
     var packed := load(model_path) as PackedScene if ResourceLoader.exists(model_path) else null
+    _profile_object("glb_load_arvore", load_timer_usec)
     if packed != null:
+        var instantiate_timer_usec := Time.get_ticks_usec()
         var model := packed.instantiate() as Node3D
+        _profile_object("glb_instantiate_arvore", instantiate_timer_usec)
         if model != null:
             tree_root.add_child(model)
             _apply_tree_surface_textures(model)
@@ -839,9 +924,13 @@ func _create_rock(pos: Vector3, parent: Node3D = null) -> void:
     if biome == "Floresta":
         choices.append_array(["res://assets/nature/Rock_Moss_1.glb", "res://assets/nature/Rock_Moss_2.glb", "res://assets/nature/Rock_Moss_3.glb"])
     var path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    var load_timer_usec := Time.get_ticks_usec()
     var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+    _profile_object("glb_load_rocha", load_timer_usec)
     if packed != null:
+        var instantiate_timer_usec := Time.get_ticks_usec()
         var model := packed.instantiate() as Node3D
+        _profile_object("glb_instantiate_rocha", instantiate_timer_usec)
         if model != null:
             var bounds := _scene_mesh_bounds(model, model)
             var horizontal_size := maxf(bounds.size.x, bounds.size.z)
@@ -915,9 +1004,13 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
     if _biome_at(world_x, world_z) == "Neve":
         choices = ["res://assets/nature/Bush_Snow_1.glb"]
     var path: String = choices[rng.randi_range(0, choices.size() - 1)]
+    var load_timer_usec := Time.get_ticks_usec()
     var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+    _profile_object("glb_load_arbusto", load_timer_usec)
     if packed != null:
+        var instantiate_timer_usec := Time.get_ticks_usec()
         var model := packed.instantiate() as Node3D
+        _profile_object("glb_instantiate_arbusto", instantiate_timer_usec)
         if model != null:
             var bounds := _scene_mesh_bounds(model, model)
             var horizontal_size := maxf(bounds.size.x, bounds.size.z)
@@ -1693,7 +1786,7 @@ func _refresh_world_info() -> void:
         if is_instance_valid(enemy) and not enemy.get("defeated") and enemy.global_position.distance_to(hero.global_position) < 45.0:
             enemy_count += 1
     var biome := _biome_at(hero.global_position.x, hero.global_position.z)
-    world_info_label.text = "X %.0f Z %.0f • %s • Inimigos: %d • FPS: %d • Chunks: %d • Fila: %d" % [hero.global_position.x, hero.global_position.z, biome, enemy_count, Engine.get_frames_per_second(), loaded_chunks.size(), chunk_generation_queue.size()]
+    world_info_label.text = "X %.0f Z %.0f • %s • FPS: %d • Chunks: %d • Fila: %d\\n%s" % [hero.global_position.x, hero.global_position.z, biome, Engine.get_frames_per_second(), loaded_chunks.size(), chunk_generation_queue.size(), profile_last_report]
 
 func _refresh_hud() -> void:
     _on_health_changed(hero.health, hero.max_health)
