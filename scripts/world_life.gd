@@ -107,7 +107,7 @@ func _update_day_night(_delta: float) -> void:
     if is_instance_valid(sun):
         # DirectionalLight3D emite pelo eixo local -Z. X negativo aponta os raios
         # para baixo; ao meio-dia chega a -78 graus, iluminando o terreno.
-        var solar_progress := clampf((time_of_day - 6.0) / 12.0, 0.0, 1.0)
+        var solar_progress := clampf((time_of_day - 5.0) / 15.0, 0.0, 1.0)
         var solar_elevation := sin(solar_progress * PI)
         sun.rotation_degrees = Vector3(-solar_elevation * 78.0, -32.0, 0.0)
         sun.light_energy = lerpf(0.0, 1.8, daylight)
