@@ -45,7 +45,8 @@ static func roll_enemy_drop(source: String = "creature") -> Dictionary:
         {"name":"Minério de Ferro","amount":randi_range(1,3)},
         {"name":"Erva","amount":randi_range(1,2)}
     ]
-    return {"type":"material","name":materials.pick_random().name,"amount":1}
+    var material: Dictionary = materials.pick_random()
+    return {"type":"material","name":str(material.get("name", "Erva")),"amount":int(material.get("amount", 1))}
 
 static func roll_chest_drop() -> Dictionary:
     if randf() < 0.62:
@@ -56,7 +57,7 @@ static func roll_chest_drop() -> Dictionary:
 
 static func _create_gear() -> Dictionary:
     var pool: Array = WEAPONS + ARMORS + ACCESSORIES
-    var template: Dictionary = (pool.pick_random() as Dictionary).duplicate(true)
+    var template: Dictionary = pool.pick_random().duplicate(true)
     var rarity_roll := randi_range(1,100)
     var rarity: Dictionary = RARITIES[0]
     var total := 0
@@ -72,7 +73,7 @@ static func _create_gear() -> Dictionary:
     var enchantment := ""
     var special := ""
     if randf() < 0.32:
-        var enchant: Dictionary = (ENCHANTMENTS.pick_random() as Dictionary)
+        var enchant: Dictionary = ENCHANTMENTS.pick_random()
         enchantment = str(enchant.name)
         damage += int(enchant.damage)
         defense += float(enchant.defense)
