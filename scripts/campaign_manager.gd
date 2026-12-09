@@ -341,7 +341,8 @@ func _save_campaign_progress() -> bool:
     if FileAccess.file_exists(SAVE_PATH):
         var load_error := save.load(SAVE_PATH)
         if load_error != OK:
-            push_error("Não foi possível preservar o save do jogador ao gravar a campanha.")
+            _notify_save_feedback("Falha ao salvar")
+            push_error("Não foi possível ler o salvamento existente ao gravar a campanha (erro %d)." % load_error)
             return false
 
     save.set_value("campaign", "quest_state", quest_state)
