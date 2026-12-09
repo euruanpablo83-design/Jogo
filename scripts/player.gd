@@ -215,6 +215,7 @@ func receive_loot(drop: Dictionary) -> String:
         inventory_changed.emit(inventory.duplicate())
         var rarity := str(item.get("rarity", "Comum"))
         spell_message.emit("Equipamento encontrado: " + str(item.get("name", "Item")) + " • " + rarity)
+        save_game()
         return str(item.get("name", "Equipamento"))
     var item_name := str(drop.get("name", "Fragmento Ancestral"))
     var amount := maxi(1, int(drop.get("amount", 1)))
@@ -234,6 +235,7 @@ func equip_gear(uid: String) -> bool:
         _recalculate_gear_stats()
         inventory_changed.emit(inventory.duplicate())
         spell_message.emit("Equipado: " + str(item.get("name", "Item")))
+        save_game()
         return true
     return false
 
@@ -260,6 +262,8 @@ func add_item(item_name: String, amount: int = 1) -> void:
         return
     inventory[item_name] = int(inventory.get(item_name, 0)) + amount
     inventory_changed.emit(inventory.duplicate())
+    # Também cobre itens comprados: o saldo já foi atualizado antes desta chamada.
+    save_game()
 
 func remove_item(item_name: String, amount: int = 1) -> bool:
     var available := int(inventory.get(item_name, 0))
@@ -280,6 +284,7 @@ func use_item(item_name: String) -> bool:
             health = mini(max_health, health + 55)
             health_changed.emit(health, max_health)
             spell_message.emit("Poção de vida usada")
+            save_game()
             return true
         "Poção de Mana":
             if mana >= float(max_mana):
@@ -288,6 +293,7 @@ func use_item(item_name: String) -> bool:
             mana = minf(float(max_mana), mana + 55.0)
             mana_changed.emit(int(mana), max_mana)
             spell_message.emit("Poção de mana usada")
+            save_game()
             return true
     return false
 
@@ -318,6 +324,7 @@ func craft_item(recipe_id: String) -> bool:
         remove_item(item_name, int(requirements[item_name]))
     add_item(result_name, result_amount)
     spell_message.emit("Criado: " + result_name)
+    save_game()
     return true
 
 
@@ -343,15 +350,18 @@ func equip_item(item_name: String) -> bool:
         return false
     inventory_changed.emit(inventory.duplicate())
     spell_message.emit("Equipado: " + item_name)
+    save_game()
     return true
 
-func save_game() -> bool:
+func save_game(show_feedback: bool = true) -> bool:
     var save := ConfigFile.new()
     # Preserva a seção da campanha gravada pelo CampaignManager.
     if FileAccess.file_exists("user://eldoria_save.cfg"):
         var load_error := save.load("user://eldoria_save.cfg")
         if load_error != OK:
-            spell_message.emit("Falha ao ler o salvamento existente")
+            if show_feedback:
+                spell_message.emit("Falha ao salvar")
+            push_error("Não foi possível ler o salvamento existente (erro %d)." % load_error)
             return false
     save.set_value("player", "position", global_position)
     save.set_value("player", "health", health)
@@ -370,42 +380,70 @@ func save_game() -> bool:
     save.set_value("player", "gear_health_bonus", gear_health_bonus)
     save.set_value("player", "gear_defense_bonus", gear_defense_bonus)
     var error := save.save("user://eldoria_save.cfg")
-    spell_message.emit("Jogo salvo" if error == OK else "Falha ao salvar")
-    return error == OK
+    if error != OK:
+        if show_feedback:
+            spell_message.emit("Falha ao salvar")
+        push_error("Falha ao gravar o salvamento (erro %d)." % error)
+        return false
+    if show_feedback:
+        spell_message.emit("Jogo salvo")
+    return true
 
 func load_game() -> bool:
     var save := ConfigFile.new()
     var error := save.load("user://eldoria_save.cfg")
-    if error != OK:
-        spell_message.emit("Nenhum save encontrado")
+    if error != OK or not save.has_section("player"):
+        spell_message.emit("Falha ao carregar progresso")
+        push_error("Não foi possível ler os dados do jogador (erro %d)." % error)
         return false
-    global_position = save.get_value("player", "position", global_position)
-    max_health = int(save.get_value("player", "max_health", max_health))
+
+    # Valida os campos estruturais antes de alterar o estado atual do personagem.
+    var saved_position: Variant = save.get_value("player", "position", null)
+    var saved_inventory: Variant = save.get_value("player", "inventory", inventory)
+    var saved_equipment: Variant = save.get_value("player", "equipment", equipment)
+    var saved_gear_inventory: Variant = save.get_value("player", "gear_inventory", gear_inventory)
+    var saved_gear_equipment: Variant = save.get_value("player", "gear_equipment", gear_equipment)
+    if not (saved_position is Vector3):
+        spell_message.emit("Falha ao carregar progresso")
+        push_error("O salvamento não contém uma posição válida do jogador.")
+        return false
+    if not (saved_inventory is Dictionary) or not (saved_equipment is Dictionary):
+        spell_message.emit("Falha ao carregar progresso")
+        push_error("O inventário ou equipamento do salvamento está inválido.")
+        return false
+    if not (saved_gear_inventory is Array) or not (saved_gear_equipment is Dictionary):
+        spell_message.emit("Falha ao carregar progresso")
+        push_error("O equipamento avançado do salvamento está inválido.")
+        return false
+
+    global_position = saved_position
+    max_health = maxi(1, int(save.get_value("player", "max_health", max_health)))
     health = clampi(int(save.get_value("player", "health", health)), 1, max_health)
     mana = clampf(float(save.get_value("player", "mana", mana)), 0.0, float(max_mana))
-    experience = int(save.get_value("player", "experience", experience))
+    experience = maxi(0, int(save.get_value("player", "experience", experience)))
     gold = maxi(0, int(save.get_value("player", "gold", gold)))
     level = maxi(1, int(save.get_value("player", "level", level)))
     attack_damage = int(save.get_value("player", "attack_damage", attack_damage))
     damage_reduction = clampf(float(save.get_value("player", "damage_reduction", damage_reduction)), 0.0, 0.6)
-    inventory = save.get_value("player", "inventory", inventory)
-    equipment = save.get_value("player", "equipment", equipment)
-    gear_inventory = save.get_value("player", "gear_inventory", gear_inventory)
-    gear_equipment = save.get_value("player", "gear_equipment", gear_equipment)
+    inventory = saved_inventory
+    equipment = saved_equipment
+    gear_inventory = saved_gear_inventory
+    gear_equipment = saved_gear_equipment
     gear_attack_bonus = int(save.get_value("player", "gear_attack_bonus", gear_attack_bonus))
     gear_health_bonus = int(save.get_value("player", "gear_health_bonus", gear_health_bonus))
     gear_defense_bonus = float(save.get_value("player", "gear_defense_bonus", gear_defense_bonus))
+
     health_changed.emit(health, max_health)
     mana_changed.emit(int(mana), max_mana)
     experience_changed.emit(experience, level * 100, level)
     inventory_changed.emit(inventory.duplicate())
 
-    # O carregamento manual do personagem também restaura a campanha do mesmo arquivo.
+    # O carregamento ocorre depois de _ready e restaura também o estado da campanha.
     var campaign_manager := get_parent().get_node_or_null("CampaignManager") if is_instance_valid(get_parent()) else null
     if is_instance_valid(campaign_manager) and campaign_manager.has_method("load_campaign_progress"):
         campaign_manager.call("load_campaign_progress")
 
-    spell_message.emit("Jogo carregado")
+    spell_message.emit("Progresso carregado")
     return true
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -607,7 +645,8 @@ func _change_scene_from_defeat(scene_path: String) -> void:
     if error != OK:
         push_error("Não foi possível abrir a cena %s (erro %d)." % [scene_path, error])
 
-func gain_experience(amount: int) -> void:
+func gain_experience(amount: int, auto_save_on_level_up: bool = true) -> void:
+    var previous_level := level
     experience += amount
     var required := level * 100
     while experience >= required:
@@ -618,6 +657,8 @@ func gain_experience(amount: int) -> void:
         required = level * 100
     experience_changed.emit(experience, required, level)
     health_changed.emit(health, max_health)
+    if auto_save_on_level_up and level > previous_level:
+        save_game()
 
 func _make_limb(parent: Node3D, offset: Vector3, dimensions: Vector3, material: Material) -> Node3D:
     var pivot := Node3D.new()
