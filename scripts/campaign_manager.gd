@@ -9,6 +9,11 @@ var defeated_count: int = 0
 var boss_ref: Node3D
 var boss_retry_timer: float = 0.0
 var tracked_enemy_ids: Dictionary = {}
+var progress_loaded: bool = false
+var guardian_defeated: bool = false
+var campaign_completed: bool = false
+
+const SAVE_PATH: String = "user://eldoria_save.cfg"
 
 var mission_button: Button
 var tracker_panel: PanelContainer
@@ -35,6 +40,8 @@ func _process(delta: float) -> void:
         return
 
     _connect_enemy_signals()
+    if not progress_loaded:
+        _read_campaign_progress()
     _update_nearby_npc()
 
     if quest_state == 2:
@@ -235,6 +242,9 @@ func _accept_quest() -> void:
         return
     quest_state = 1
     defeated_count = 0
+    guardian_defeated = false
+    campaign_completed = false
+    _save_campaign_progress()
     _update_tracker()
     _close_dialogue()
 
@@ -261,6 +271,8 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
     if enemy.is_in_group("campaign_boss"):
         if quest_state == 2:
             quest_state = 3
+            guardian_defeated = true
+            campaign_completed = true
             boss_ref = null
             if is_instance_valid(hero) and hero.has_method("gain_experience"):
                 hero.call("gain_experience", 250)
@@ -270,13 +282,18 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
                 "Você derrotou o Guardião das Ruínas e protegeu Eldoria. Recompensa recebida: 250 XP.",
                 false
             )
+            # Grava a conclusão antes do save do jogador para impedir recompensa duplicada.
+            _save_campaign_progress()
+            if is_instance_valid(hero) and hero.has_method("save_game"):
+                hero.call("save_game")
         return
 
     if quest_state != 1:
         return
-    defeated_count += 1
+    defeated_count = mini(defeated_count + 1, QUEST_KILLS)
     if defeated_count >= QUEST_KILLS:
         quest_state = 2
+        _save_campaign_progress()
         _update_tracker()
         _spawn_campaign_boss()
         _show_dialogue(
@@ -285,7 +302,80 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
             false
         )
     else:
+        _save_campaign_progress()
         _update_tracker()
+
+func _read_campaign_progress() -> void:
+    var save := ConfigFile.new()
+    var error := save.load(SAVE_PATH)
+    if error == OK and save.has_section("campaign"):
+        quest_state = clampi(int(save.get_value("campaign", "quest_state", 0)), 0, 3)
+        defeated_count = clampi(int(save.get_value("campaign", "defeated_count", 0)), 0, QUEST_KILLS)
+        guardian_defeated = bool(save.get_value("campaign", "guardian_defeated", quest_state == 3))
+        campaign_completed = bool(save.get_value("campaign", "campaign_completed", quest_state == 3))
+    else:
+        quest_state = 0
+        defeated_count = 0
+        guardian_defeated = false
+        campaign_completed = false
+
+    # Normaliza dados para que os indicadores e o estágio nunca se contradigam.
+    if guardian_defeated or campaign_completed:
+        guardian_defeated = true
+        campaign_completed = true
+        quest_state = 3
+        defeated_count = QUEST_KILLS
+    elif quest_state == 2:
+        defeated_count = QUEST_KILLS
+    elif quest_state == 1:
+        defeated_count = mini(defeated_count, QUEST_KILLS - 1)
+    else:
+        quest_state = 0
+        defeated_count = 0
+
+    progress_loaded = true
+    _update_tracker()
+
+
+func _save_campaign_progress() -> bool:
+    var save := ConfigFile.new()
+    if FileAccess.file_exists(SAVE_PATH):
+        var load_error := save.load(SAVE_PATH)
+        if load_error != OK:
+            push_error("Não foi possível preservar o save do jogador ao gravar a campanha.")
+            return false
+
+    save.set_value("campaign", "quest_state", quest_state)
+    save.set_value("campaign", "defeated_count", defeated_count)
+    save.set_value("campaign", "guardian_defeated", guardian_defeated)
+    save.set_value("campaign", "campaign_completed", campaign_completed)
+    var error := save.save(SAVE_PATH)
+    if error != OK:
+        push_error("Falha ao salvar o progresso da campanha (erro %d)." % error)
+        return false
+    return true
+
+
+# Chamado também pelo botão CARREGAR JOGO do personagem.
+func load_campaign_progress() -> void:
+    _read_campaign_progress()
+    _sync_campaign_boss_state()
+
+
+func _sync_campaign_boss_state() -> void:
+    var existing_boss := _find_existing_campaign_boss()
+    if quest_state == 2:
+        if is_instance_valid(existing_boss):
+            boss_ref = existing_boss
+        elif is_instance_valid(world) and is_instance_valid(hero):
+            boss_ref = null
+            _spawn_campaign_boss()
+    else:
+        for candidate in get_tree().get_nodes_in_group("campaign_boss"):
+            if is_instance_valid(candidate):
+                candidate.queue_free()
+        boss_ref = null
+
 
 func _find_existing_campaign_boss() -> Node3D:
     for candidate in get_tree().get_nodes_in_group("campaign_boss"):
