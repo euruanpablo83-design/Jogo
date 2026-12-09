@@ -265,11 +265,10 @@ func _generate_chunk(coord: Vector2i) -> void:
         var grass_instance := MultiMeshInstance3D.new()
         grass_instance.multimesh = grass_multimesh
         var grass_material := StandardMaterial3D.new()
-        grass_material.albedo_color = Color(0.30, 0.48, 0.16)
+        grass_material.albedo_color = Color(0.20, 0.34, 0.11)
         grass_material.roughness = 1.0
-        grass_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
         grass_instance.material_override = grass_material
-        grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        grass_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
         chunk.add_child(grass_instance)
 
 
@@ -336,16 +335,16 @@ func _terrain_color(x: float, z: float) -> Color:
     var broad := sin(x * 0.19) * cos(z * 0.17)
     var detail := sin(x * 0.83 + z * 0.61) * cos(z * 0.72)
     var t := clampf(0.48 + broad * 0.22 + detail * 0.12, 0.0, 1.0)
-    var forest := Color(0.88 + t * 0.08, 0.91 + t * 0.07, 0.82 + t * 0.10, 1.0)
+    var forest := Color(0.54 + t * 0.06, 0.61 + t * 0.06, 0.43 + t * 0.07, 1.0)
     match _biome_at(x, z):
         "Neve":
-            return Color(0.94, 0.97, 1.0, 1.0)
+            return Color(0.72, 0.79, 0.88, 1.0)
         "Deserto":
-            return Color(1.0, 0.88, 0.68, 1.0)
+            return Color(0.78, 0.66, 0.46, 1.0)
         "Montanhas":
-            return Color(0.78, 0.80, 0.78, 1.0)
+            return Color(0.58, 0.61, 0.58, 1.0)
         "Planícies":
-            return Color(0.91, 0.98, 0.78, 1.0)
+            return Color(0.65, 0.73, 0.50, 1.0)
     return forest
 
 func _terrain_height(x: float, z: float) -> float:
@@ -773,11 +772,10 @@ func _create_grass_patch(pos: Vector3, parent: Node3D = null, batch: Array[Trans
     patch.rotation.y = rotation_y
     patch.scale = Vector3.ONE * 0.62
     var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.30, 0.48, 0.16)
+    material.albedo_color = Color(0.20, 0.34, 0.11)
     material.roughness = 1.0
-    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     patch.material_override = material
-    patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     (parent if parent != null else self).add_child(patch)
 
 func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
