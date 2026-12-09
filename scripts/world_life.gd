@@ -28,6 +28,7 @@ var ambience_rng := RandomNumberGenerator.new()
 var merchant: Node3D
 var shop_panel: PanelContainer
 var shop_gold_label: Label
+var shop_items_container: VBoxContainer
 var world_label: Label
 var debug_label: Label
 var debug_enabled := false
@@ -387,52 +388,82 @@ func _create_ui() -> void:
     shop_panel.anchor_right = 0.5
     shop_panel.anchor_top = 0.5
     shop_panel.anchor_bottom = 0.5
-    shop_panel.offset_left = -205.0
-    shop_panel.offset_right = 205.0
-    shop_panel.offset_top = -205.0
-    shop_panel.offset_bottom = 205.0
+    shop_panel.offset_left = -270.0
+    shop_panel.offset_right = 270.0
+    shop_panel.offset_top = -270.0
+    shop_panel.offset_bottom = 270.0
     shop_panel.visible = false
     shop_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     shop_panel.add_theme_stylebox_override("panel", _panel_style())
     layer.add_child(shop_panel)
-    var box := VBoxContainer.new()
-    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    box.add_theme_constant_override("separation", 10)
-    shop_panel.add_child(box)
+    var shop_layout := VBoxContainer.new()
+    shop_layout.name = "ShopLayout"
+    shop_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    shop_layout.add_theme_constant_override("separation", 9)
+    shop_panel.add_child(shop_layout)
+
     var title := Label.new()
     title.text = "MERCADO DE ELDORIA"
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 21)
+    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    title.add_theme_font_size_override("font_size", 23)
     title.add_theme_color_override("font_color", Color(0.96, 0.83, 0.56))
-    box.add_child(title)
+    shop_layout.add_child(title)
+
     shop_gold_label = Label.new()
     shop_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    shop_gold_label.add_theme_font_size_override("font_size", 15)
+    shop_gold_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    shop_gold_label.custom_minimum_size = Vector2(0.0, 38.0)
+    shop_gold_label.add_theme_font_size_override("font_size", 19)
     shop_gold_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52))
-    box.add_child(shop_gold_label)
-    _add_shop_button(box, "Poção de Vida", 35, 1)
-    _add_shop_button(box, "Poção de Mana", 30, 1)
-    _add_shop_button(box, "Erva", 12, 3)
-    _add_shop_button(box, "Minério de Ferro", 24, 2)
+    shop_layout.add_child(shop_gold_label)
+
+    var shop_scroll := ScrollContainer.new()
+    shop_scroll.name = "ShopItemsScroll"
+    shop_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+    shop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    shop_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    shop_layout.add_child(shop_scroll)
+
+    shop_items_container = VBoxContainer.new()
+    shop_items_container.name = "ShopItems"
+    shop_items_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    shop_items_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    shop_items_container.add_theme_constant_override("separation", 9)
+    shop_scroll.add_child(shop_items_container)
+
+    _add_shop_button(shop_items_container, "Poção de Vida", 35, 1)
+    _add_shop_button(shop_items_container, "Poção de Mana", 30, 1)
+    _add_shop_button(shop_items_container, "Erva", 12, 3)
+    _add_shop_button(shop_items_container, "Minério de Ferro", 24, 2)
+
     var close := Button.new()
     close.text = "FECHAR"
-    close.custom_minimum_size = Vector2(0.0, 46.0)
+    close.custom_minimum_size = Vector2(0.0, 52.0)
+    close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     close.pressed.connect(func(): shop_panel.visible = false)
     _style_shop_button(close)
-    box.add_child(close)
+    shop_layout.add_child(close)
     _update_shop_gold()
 
 func _add_shop_button(parent: VBoxContainer, item_name: String, price: int, amount: int) -> void:
     var button := Button.new()
     button.name = "Buy_" + item_name.replace(" ", "_")
-    button.custom_minimum_size = Vector2(0.0, 54.0)
+    button.custom_minimum_size = Vector2(0.0, 58.0)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.add_theme_font_size_override("font_size", 17)
     button.pressed.connect(_purchase.bind(item_name, price, amount))
     _style_shop_button(button)
     parent.add_child(button)
     _set_shop_button_text(button, item_name, price, amount)
 
 func _set_shop_button_text(button: Button, item_name: String, base_price: int, amount: int) -> void:
-    button.text = "%s × %d   •   %d moedas" % [item_name, amount, _shop_price(base_price)]
+    button.text = "%s\\nQuantidade: %d   •   Preço: %d moedas" % [
+        item_name,
+        amount,
+        _shop_price(base_price)
+    ]
 
 func _update_shop_buttons() -> void:
     if not is_instance_valid(shop_panel): return
@@ -500,7 +531,8 @@ func _panel_style() -> StyleBoxFlat:
 
 func _style_shop_button(button: Button) -> void:
     button.mouse_filter = Control.MOUSE_FILTER_STOP
-    button.add_theme_font_size_override("font_size", 15)
+    button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 50.0)
+    button.add_theme_font_size_override("font_size", 16)
     button.add_theme_color_override("font_color", Color(0.97, 0.95, 0.84))
     button.add_theme_stylebox_override("normal", _panel_style())
     button.add_theme_stylebox_override("hover", _panel_style())

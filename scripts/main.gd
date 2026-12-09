@@ -39,6 +39,7 @@ var inventory_button: Button
 var inventory_panel: PanelContainer
 var inventory_label: Label
 var gear_buttons_container: VBoxContainer
+var inventory_content_box: VBoxContainer
 var pause_button: Button
 var hud_safe_root: Control
 var pause_layer: CanvasLayer
@@ -1183,88 +1184,136 @@ func _create_hud() -> void:
     inventory_panel.anchor_right = 0.5
     inventory_panel.anchor_top = 0.5
     inventory_panel.anchor_bottom = 0.5
-    inventory_panel.offset_left = -205.0
-    inventory_panel.offset_right = 205.0
-    inventory_panel.offset_top = -285.0
-    inventory_panel.offset_bottom = 285.0
+    inventory_panel.offset_left = -290.0
+    inventory_panel.offset_right = 290.0
+    inventory_panel.offset_top = -310.0
+    inventory_panel.offset_bottom = 310.0
     inventory_panel.visible = false
     inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     inventory_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
     safe_root.add_child(inventory_panel)
-    var inventory_scroll := ScrollContainer.new()
-    inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    inventory_panel.add_child(inventory_scroll)
-    var inventory_box := VBoxContainer.new()
-    inventory_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    inventory_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    inventory_box.add_theme_constant_override("separation", 8)
-    inventory_scroll.add_child(inventory_box)
+    var inventory_layout := VBoxContainer.new()
+    inventory_layout.name = "InventoryLayout"
+    inventory_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    inventory_layout.add_theme_constant_override("separation", 8)
+    inventory_panel.add_child(inventory_layout)
+
     var inventory_title := Label.new()
     inventory_title.text = "MOCHILA E OFÍCIO"
     inventory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    inventory_title.add_theme_font_size_override("font_size", 21)
-    inventory_box.add_child(inventory_title)
+    inventory_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    inventory_title.add_theme_font_size_override("font_size", 23)
+    inventory_layout.add_child(inventory_title)
+
+    var inventory_scroll := ScrollContainer.new()
+    inventory_scroll.name = "InventoryScroll"
+    inventory_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+    inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    inventory_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inventory_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    inventory_layout.add_child(inventory_scroll)
+
+    inventory_content_box = VBoxContainer.new()
+    inventory_content_box.name = "InventoryContent"
+    inventory_content_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    inventory_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inventory_content_box.add_theme_constant_override("separation", 9)
+    inventory_scroll.add_child(inventory_content_box)
+
     inventory_label = Label.new()
     inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    inventory_label.custom_minimum_size = Vector2(360.0, 210.0)
-    inventory_label.add_theme_font_size_override("font_size", 15)
-    inventory_box.add_child(inventory_label)
+    inventory_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inventory_label.add_theme_font_size_override("font_size", 17)
+    inventory_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    inventory_content_box.add_child(inventory_label)
+
     var gear_title := Label.new()
     gear_title.text = "EQUIPAMENTOS ENCONTRADOS"
     gear_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    gear_title.add_theme_font_size_override("font_size", 17)
-    inventory_box.add_child(gear_title)
+    gear_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    gear_title.add_theme_font_size_override("font_size", 19)
+    inventory_content_box.add_child(gear_title)
+
     gear_buttons_container = VBoxContainer.new()
-    gear_buttons_container.add_theme_constant_override("separation", 5)
-    inventory_box.add_child(gear_buttons_container)
+    gear_buttons_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    gear_buttons_container.add_theme_constant_override("separation", 8)
+    inventory_content_box.add_child(gear_buttons_container)
+
+    var craft_title := Label.new()
+    craft_title.text = "OFÍCIO E CONSUMÍVEIS"
+    craft_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    craft_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    craft_title.add_theme_font_size_override("font_size", 19)
+    inventory_content_box.add_child(craft_title)
+
     var craft_health := Button.new()
     craft_health.text = "CRIAR POÇÃO DE VIDA  (2 ERVAS + 1 ESSÊNCIA)"
     craft_health.pressed.connect(_on_craft_health)
-    inventory_box.add_child(craft_health)
+    inventory_content_box.add_child(craft_health)
     var craft_mana := Button.new()
     craft_mana.text = "CRIAR POÇÃO DE MANA  (2 ERVAS + 2 PEDRAS)"
     craft_mana.pressed.connect(_on_craft_mana)
-    inventory_box.add_child(craft_mana)
+    inventory_content_box.add_child(craft_mana)
     var craft_sword := Button.new()
     craft_sword.text = "CRIAR ESPADA REFORÇADA  (4 MADEIRAS + 5 FERROS)"
     craft_sword.pressed.connect(_on_craft_sword)
-    inventory_box.add_child(craft_sword)
-
+    inventory_content_box.add_child(craft_sword)
     var craft_armor := Button.new()
     craft_armor.text = "CRIAR ARMADURA DE FERRO  (3 MADEIRAS + 8 FERROS)"
     craft_armor.pressed.connect(_on_craft_armor)
-    inventory_box.add_child(craft_armor)
+    inventory_content_box.add_child(craft_armor)
     var equip_sword := Button.new()
     equip_sword.text = "EQUIPAR ESPADA REFORÇADA"
     equip_sword.pressed.connect(_on_equip_sword)
-    inventory_box.add_child(equip_sword)
+    inventory_content_box.add_child(equip_sword)
     var equip_armor := Button.new()
     equip_armor.text = "EQUIPAR ARMADURA DE FERRO"
     equip_armor.pressed.connect(_on_equip_armor)
-    inventory_box.add_child(equip_armor)
-    var save_button := Button.new()
-    save_button.text = "SALVAR JOGO"
-    save_button.pressed.connect(_on_save_game)
-    inventory_box.add_child(save_button)
-    var load_button := Button.new()
-    load_button.text = "CARREGAR JOGO"
-    load_button.pressed.connect(_on_load_game)
-    inventory_box.add_child(load_button)
+    inventory_content_box.add_child(equip_armor)
     var use_health := Button.new()
     use_health.text = "USAR POÇÃO DE VIDA"
     use_health.pressed.connect(_on_use_health)
-    inventory_box.add_child(use_health)
+    inventory_content_box.add_child(use_health)
     var use_mana := Button.new()
     use_mana.text = "USAR POÇÃO DE MANA"
     use_mana.pressed.connect(_on_use_mana)
-    inventory_box.add_child(use_mana)
+    inventory_content_box.add_child(use_mana)
+
+    var inventory_footer := HBoxContainer.new()
+    inventory_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    inventory_footer.add_theme_constant_override("separation", 8)
+    inventory_layout.add_child(inventory_footer)
+    var save_button := Button.new()
+    save_button.text = "SALVAR"
+    save_button.custom_minimum_size = Vector2(0.0, 50.0)
+    save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    save_button.pressed.connect(_on_save_game)
+    _style_hud_button(save_button)
+    inventory_footer.add_child(save_button)
+    var load_button := Button.new()
+    load_button.text = "CARREGAR"
+    load_button.custom_minimum_size = Vector2(0.0, 50.0)
+    load_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    load_button.pressed.connect(_on_load_game)
+    _style_hud_button(load_button)
+    inventory_footer.add_child(load_button)
     var close_inventory := Button.new()
     close_inventory.text = "FECHAR"
+    close_inventory.custom_minimum_size = Vector2(0.0, 50.0)
+    close_inventory.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     close_inventory.pressed.connect(_close_inventory)
-    inventory_box.add_child(close_inventory)
-    for inventory_child in inventory_box.get_children():
+    _style_hud_button(close_inventory)
+    inventory_footer.add_child(close_inventory)
+
+    for inventory_child in inventory_content_box.get_children():
         if inventory_child is Button:
-            _style_hud_button(inventory_child as Button)
+            var inventory_button_child := inventory_child as Button
+            inventory_button_child.custom_minimum_size.y = maxf(
+                inventory_button_child.custom_minimum_size.y,
+                50.0
+            )
+            inventory_button_child.add_theme_font_size_override("font_size", 15)
+            _style_hud_button(inventory_button_child)
     _on_inventory_changed(hero.inventory)
 
     fireball_button = _create_skill_button(safe_root, "Q\nFOGO", Vector2(-292.0, -72.0), Color(0.62, 0.19, 0.10))
@@ -1708,6 +1757,7 @@ func _make_ui_button_texture_style(pressed: bool = false) -> StyleBox:
 
 func _style_hud_button(button: Button) -> void:
     button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 50.0)
     button.add_theme_stylebox_override("normal", _make_ui_button_texture_style(false))
     button.add_theme_stylebox_override("hover", _make_ui_button_texture_style(false))
     button.add_theme_stylebox_override("pressed", _make_ui_button_texture_style(true))
@@ -1826,47 +1876,85 @@ func _toggle_inventory() -> void:
         _on_inventory_changed(hero.inventory)
 
 func _on_inventory_changed(items: Dictionary) -> void:
-    if not is_instance_valid(inventory_label):
+    if not is_instance_valid(inventory_label) or not is_instance_valid(hero):
         return
-    var lines := ["Materiais e consumíveis:"]
+
+    var lines: Array[String] = ["MATERIAIS E CONSUMÍVEIS"]
+    var has_items := false
     for item_name in items.keys():
-        if int(items[item_name]) > 0:
-            lines.append("• %s  × %d" % [str(item_name), int(items[item_name])])
+        var quantity := int(items[item_name])
+        if quantity > 0:
+            lines.append("• %s  × %d" % [str(item_name), quantity])
+            has_items = true
+    if not has_items:
+        lines.append("Nenhum material ou consumível no momento.")
+
     lines.append("")
-    lines.append("Equipamento básico:")
+    lines.append("EQUIPAMENTO BÁSICO")
     for slot in hero.equipment.keys():
         lines.append("• %s: %s" % [str(slot), str(hero.equipment[slot])])
+
     lines.append("")
-    lines.append("Equipado por raridade:")
+    lines.append("EQUIPADO")
     for slot in hero.gear_equipment.keys():
         var equipped: Dictionary = hero.gear_equipment[slot]
-        lines.append("• %s: %s" % [str(slot), str(equipped.get("name", "Vazio"))])
+        if equipped.is_empty():
+            lines.append("• %s: vazio" % str(slot))
+        else:
+            lines.append("• %s: %s [%s]" % [
+                str(slot),
+                str(equipped.get("name", "Equipamento")),
+                str(equipped.get("rarity", "Comum"))
+            ])
     inventory_label.text = "\\n".join(lines)
 
-    if is_instance_valid(gear_buttons_container):
-        for child in gear_buttons_container.get_children():
-            child.queue_free()
-        for gear in hero.gear_inventory:
-            var gear_item: Dictionary = gear
-            var uid := str(gear_item.get("uid", ""))
-            var rarity := str(gear_item.get("rarity", "Comum"))
-            var stats := "ATQ +%d | DEF +%d%% | VIDA +%d" % [
-                int(gear_item.get("damage", 0)),
-                roundi(float(gear_item.get("defense", 0.0)) * 100.0),
-                int(gear_item.get("health", 0))
-            ]
-            var gear_button := Button.new()
-            gear_button.text = "%s • %s\\n%s%s" % [
-                str(gear_item.get("name", "Equipamento")),
-                rarity,
-                stats,
-                " • ENC: " + str(gear_item.get("enchantment", "")) if not str(gear_item.get("enchantment", "")).is_empty() else ""
-            ]
-            gear_button.custom_minimum_size = Vector2(340.0, 58.0)
-            gear_button.add_theme_font_size_override("font_size", 12)
-            gear_button.pressed.connect(func(): hero.equip_gear(uid))
-            _style_hud_button(gear_button)
-            gear_buttons_container.add_child(gear_button)
+    if not is_instance_valid(gear_buttons_container):
+        return
+    for child in gear_buttons_container.get_children():
+        child.queue_free()
+
+    if hero.gear_inventory.is_empty():
+        var empty_label := Label.new()
+        empty_label.text = "Nenhum equipamento encontrado ainda."
+        empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        empty_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        empty_label.add_theme_font_size_override("font_size", 16)
+        gear_buttons_container.add_child(empty_label)
+        return
+
+    for gear in hero.gear_inventory:
+        var gear_item: Dictionary = gear
+        var uid := str(gear_item.get("uid", ""))
+        var rarity := str(gear_item.get("rarity", "Comum"))
+        var slot_name := str(gear_item.get("slot", "Equipamento"))
+        var stat_parts: Array[String] = []
+        var damage := int(gear_item.get("damage", 0))
+        var defense := roundi(float(gear_item.get("defense", 0.0)) * 100.0)
+        var health := int(gear_item.get("health", 0))
+        if damage != 0:
+            stat_parts.append("Dano +%d" % damage)
+        if defense != 0:
+            stat_parts.append("Defesa +%d%%" % defense)
+        if health != 0:
+            stat_parts.append("Vida +%d" % health)
+        if stat_parts.is_empty():
+            stat_parts.append("Sem bônus de atributo")
+        var enchantment := str(gear_item.get("enchantment", ""))
+        var gear_button := Button.new()
+        gear_button.text = "%s  |  %s  |  %s\\n%s%s\\nTOQUE PARA EQUIPAR" % [
+            str(gear_item.get("name", "Equipamento")),
+            slot_name,
+            rarity.to_upper(),
+            "  •  ".join(stat_parts),
+            "  •  " + enchantment if not enchantment.is_empty() else ""
+        ]
+        gear_button.custom_minimum_size = Vector2(0.0, 76.0)
+        gear_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        gear_button.add_theme_font_size_override("font_size", 14)
+        gear_button.mouse_filter = Control.MOUSE_FILTER_STOP
+        gear_button.pressed.connect(func(): hero.equip_gear(uid))
+        _style_hud_button(gear_button)
+        gear_buttons_container.add_child(gear_button)
 
 func _on_interact_pressed() -> void:
     if is_instance_valid(nearby_chest):
