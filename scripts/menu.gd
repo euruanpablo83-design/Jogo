@@ -14,6 +14,8 @@ var debug_check: CheckBox
 var new_game_dialog: ConfirmationDialog
 var brightness_level := 1.0
 var debug_enabled := false
+var visual_quality := 1
+var quality_option: OptionButton
 
 func _ready() -> void:
     _load_settings()
@@ -131,6 +133,22 @@ func _build_menu() -> void:
     brightness_up.pressed.connect(_change_brightness.bind(BRIGHTNESS_STEP))
     brightness_row.add_child(brightness_up)
 
+    var quality_title := Label.new()
+    quality_title.text = "QUALIDADE VISUAL"
+    quality_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    quality_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    quality_title.add_theme_font_size_override("font_size", 17)
+    settings_box.add_child(quality_title)
+
+    quality_option = OptionButton.new()
+    quality_option.custom_minimum_size = Vector2(320.0, 48.0)
+    quality_option.mouse_filter = Control.MOUSE_FILTER_STOP
+    quality_option.add_item("Baixa", 0)
+    quality_option.add_item("Média", 1)
+    quality_option.add_item("Alta", 2)
+    quality_option.item_selected.connect(_on_quality_selected)
+    settings_box.add_child(quality_option)
+
     debug_check = CheckBox.new()
     debug_check.text = "Mostrar debug (FPS, sol, ambiente e exposição)"
     debug_check.custom_minimum_size = Vector2(0.0, 56.0)
@@ -215,9 +233,11 @@ func _load_settings() -> void:
     if config.load(SETTINGS_PATH) == OK:
         brightness_level = clampf(float(config.get_value("display", "brightness", 1.0)), BRIGHTNESS_MIN, BRIGHTNESS_MAX)
         debug_enabled = bool(config.get_value("display", "debug_enabled", false))
+        visual_quality = clampi(int(config.get_value("display", "visual_quality", 1)), 0, 2)
     else:
         brightness_level = 1.0
         debug_enabled = false
+        visual_quality = 1
 
 func _save_settings() -> bool:
     var config := ConfigFile.new()
@@ -228,6 +248,7 @@ func _save_settings() -> bool:
             return false
     config.set_value("display", "brightness", brightness_level)
     config.set_value("display", "debug_enabled", debug_enabled)
+    config.set_value("display", "visual_quality", visual_quality)
     var error := config.save(SETTINGS_PATH)
     if error != OK:
         push_error("Não foi possível salvar as configurações (erro %d)." % error)
@@ -242,9 +263,15 @@ func _change_brightness(amount: float) -> void:
 func _update_brightness_label() -> void:
     if is_instance_valid(brightness_value_label):
         brightness_value_label.text = "%.2f" % brightness_level
+    if is_instance_valid(quality_option):
+        quality_option.select(clampi(visual_quality, 0, 2))
 
 func _on_debug_toggled(enabled: bool) -> void:
     debug_enabled = enabled
+    _save_settings()
+
+func _on_quality_selected(index: int) -> void:
+    visual_quality = clampi(index, 0, 2)
     _save_settings()
 
 func _open_settings() -> void:
