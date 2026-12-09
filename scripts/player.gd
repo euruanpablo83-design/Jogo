@@ -190,6 +190,7 @@ func _resolve_attack_hit() -> void:
     var forward := -global_transform.basis.z
     forward.y = 0.0
     forward = forward.normalized()
+    _spawn_visual_effect("slash", global_position + Vector3.UP * 1.0 + forward * 0.72, forward)
     var best_target: Node3D = null
     var best_distance := 3.35
     for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -214,6 +215,7 @@ func _resolve_attack_hit() -> void:
         elif combo_step == 3:
             combo_bonus = 11
         best_target.take_damage(attack_damage + combo_bonus, global_position)
+        _spawn_visual_effect("hit", best_target.global_position + Vector3.UP * 0.75, forward)
         var weapon: Dictionary = gear_equipment.get("Arma", {})
         if str(weapon.get("special", "")) == "vampiric" and health < max_health:
             health = mini(max_health, health + 3)
@@ -518,6 +520,7 @@ func cast_arcane_blast() -> void:
     if blast_cooldown > 0.0 or not _spend_mana(35):
         return
     blast_cooldown = 7.0
+    _spawn_visual_effect("explosion", global_position + Vector3(0.0, 0.04, 0.0), Vector3.UP)
     var hit_count := 0
     for enemy in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(enemy) or enemy.get("defeated") or not enemy.has_method("take_damage"):
@@ -535,6 +538,7 @@ func cast_blink() -> void:
     var forward := -global_transform.basis.z
     forward.y = 0.0
     forward = forward.normalized()
+    var origin := global_position
     var destination := global_position + forward * 5.0
     var space := get_world_3d().direct_space_state
     var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.8, destination + Vector3.UP * 0.8)
@@ -542,9 +546,21 @@ func cast_blink() -> void:
     var hit := space.intersect_ray(query)
     if not hit.is_empty():
         destination = global_position + forward * maxf(0.0, float(global_position.distance_to(hit.position)) - 1.0)
+    _spawn_visual_effect("teleport", origin + Vector3(0.0, 0.08, 0.0), Vector3.UP)
     global_position = destination
+    _spawn_visual_effect("teleport", destination + Vector3(0.0, 0.08, 0.0), Vector3.UP)
+    if is_instance_valid(body_visual):
+        var teleport_tween := create_tween()
+        teleport_tween.tween_property(body_visual, "scale", Vector3.ONE * 0.06, 0.07)
+        teleport_tween.tween_property(body_visual, "scale", Vector3.ONE, 0.12)
     invulnerability = maxf(invulnerability, 0.65)
     spell_message.emit("Teleporte!")
+
+func _spawn_visual_effect(kind: String, position: Vector3, direction: Vector3 = Vector3.FORWARD) -> void:
+    var effects := get_tree().get_first_node_in_group("visual_effects")
+    if is_instance_valid(effects) and effects.has_method("spawn_effect"):
+        effects.call("spawn_effect", kind, position, direction)
+
 
 func _finish_attack_animation() -> void:
     if is_instance_valid(sword_pivot):
