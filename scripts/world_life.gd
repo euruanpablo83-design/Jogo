@@ -29,8 +29,9 @@ var merchant: Node3D
 var shop_panel: PanelContainer
 var shop_gold_label: Label
 var world_label: Label
-var brightness_down_button: Button
-var brightness_up_button: Button
+var debug_label: Label
+var debug_enabled := false
+var debug_update_timer := 0.0
 var banner_label: Label
 var rain_particles: CPUParticles3D
 var ambient_player: AudioStreamPlayer
@@ -158,15 +159,30 @@ func _update_world_label() -> void:
         return
     var hour := int(floor(time_of_day))
     var minute := int(floor((time_of_day - float(hour)) * 60.0))
+    world_label.text = "%02d:%02d • %s • %s" % [
+        hour, minute, "Dia" if is_daytime() else "Noite", weather
+    ]
+    debug_update_timer -= 0.2
+    if debug_update_timer <= 0.0:
+        debug_update_timer = 0.5
+        _update_debug_label()
+    _update_shop_gold()
+
+func _update_debug_label() -> void:
+    if not is_instance_valid(debug_label):
+        return
+    debug_label.visible = debug_enabled
+    if not debug_enabled:
+        return
     var sun_energy := sun.light_energy if is_instance_valid(sun) else 0.0
     var ambient_energy := 0.0
+    var exposure := 1.0
     if is_instance_valid(world_environment) and world_environment.environment != null:
         ambient_energy = world_environment.environment.ambient_light_energy
-    world_label.text = "%02d:%02d • %s • %s  |  Sol: %.2f  |  Ambiente: %.2f  |  Exp: %.2f" % [
-        hour, minute, "Dia" if is_daytime() else "Noite", weather, sun_energy, ambient_energy, world_environment.environment.tonemap_exposure if is_instance_valid(world_environment) and world_environment.environment != null else 1.0
+        exposure = world_environment.environment.tonemap_exposure
+    debug_label.text = "FPS %d  |  Sol %.2f  |  Ambiente %.2f  |  Exp %.2f" % [
+        Engine.get_frames_per_second(), sun_energy, ambient_energy, exposure
     ]
-    _update_shop_gold()
-    _update_brightness_label()
 
 func _load_brightness_setting() -> void:
     var config := ConfigFile.new()
@@ -177,12 +193,20 @@ func _load_brightness_setting() -> void:
             BRIGHTNESS_MIN,
             BRIGHTNESS_MAX
         )
+        debug_enabled = bool(config.get_value("display", "debug_enabled", false))
     else:
         brightness_level = 1.0
+        debug_enabled = false
 
 func _save_brightness_setting() -> void:
     var config := ConfigFile.new()
+    if FileAccess.file_exists(BRIGHTNESS_CONFIG_PATH):
+        var load_error := config.load(BRIGHTNESS_CONFIG_PATH)
+        if load_error != OK:
+            push_warning("Não foi possível preservar as configurações existentes.")
+            return
     config.set_value("display", "brightness", brightness_level)
+    config.set_value("display", "debug_enabled", debug_enabled)
     var error := config.save(BRIGHTNESS_CONFIG_PATH)
     if error != OK:
         push_warning("Não foi possível salvar o brilho: %s" % error_string(error))
@@ -198,21 +222,6 @@ func _change_brightness(amount: float) -> void:
     brightness_level = next_value
     _save_brightness_setting()
     _update_day_night(0.0)
-    _update_brightness_label()
-
-func _update_brightness_label() -> void:
-    if is_instance_valid(brightness_label):
-        brightness_label.text = "BRILHO %.2f" % brightness_level
-    if is_instance_valid(brightness_down_button):
-        brightness_down_button.disabled = brightness_level <= BRIGHTNESS_MIN
-    if is_instance_valid(brightness_up_button):
-        brightness_up_button.disabled = brightness_level >= BRIGHTNESS_MAX
-
-func _on_brightness_down() -> void:
-    _change_brightness(-BRIGHTNESS_STEP)
-
-func _on_brightness_up() -> void:
-    _change_brightness(BRIGHTNESS_STEP)
 
 func _change_weather() -> void:
     var choices := ["Céu limpo", "Chuva", "Neblina", "Tempestade"]
@@ -332,38 +341,19 @@ func _create_ui() -> void:
     world_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
     layer.add_child(world_label)
 
-    var brightness_controls := HBoxContainer.new()
-    brightness_controls.name = "BrightnessControls"
-    brightness_controls.anchor_left = 1.0
-    brightness_controls.anchor_right = 1.0
-    brightness_controls.position = Vector2(-210.0, 12.0)
-    brightness_controls.add_theme_constant_override("separation", 5)
-    layer.add_child(brightness_controls)
-
-    brightness_down_button = Button.new()
-    brightness_down_button.text = "−"
-    brightness_down_button.custom_minimum_size = Vector2(42.0, 38.0)
-    brightness_down_button.add_theme_font_size_override("font_size", 22)
-    brightness_down_button.pressed.connect(_on_brightness_down)
-    _style_shop_button(brightness_down_button)
-    brightness_controls.add_child(brightness_down_button)
-
-    brightness_label = Label.new()
-    brightness_label.custom_minimum_size = Vector2(112.0, 38.0)
-    brightness_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    brightness_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    brightness_label.add_theme_font_size_override("font_size", 13)
-    brightness_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
-    brightness_controls.add_child(brightness_label)
-
-    brightness_up_button = Button.new()
-    brightness_up_button.text = "+"
-    brightness_up_button.custom_minimum_size = Vector2(42.0, 38.0)
-    brightness_up_button.add_theme_font_size_override("font_size", 22)
-    brightness_up_button.pressed.connect(_on_brightness_up)
-    _style_shop_button(brightness_up_button)
-    brightness_controls.add_child(brightness_up_button)
-    _update_brightness_label()
+    debug_label = Label.new()
+    debug_label.name = "TechnicalDebug"
+    debug_label.position = Vector2(0.0, 34.0)
+    debug_label.anchor_left = 0.5
+    debug_label.anchor_right = 0.5
+    debug_label.offset_left = -300.0
+    debug_label.offset_right = 300.0
+    debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    debug_label.add_theme_font_size_override("font_size", 12)
+    debug_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.88))
+    debug_label.visible = debug_enabled
+    layer.add_child(debug_label)
+    _update_debug_label()
 
     banner_label = Label.new()
     banner_label.position = Vector2(0.0, 62.0)
