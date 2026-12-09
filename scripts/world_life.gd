@@ -58,7 +58,6 @@ func _initialize_world() -> void:
     _create_ui()
     _create_rain_effect()
     _create_ambient_audio()
-    _connect_interaction_button()
     _apply_weather()
     _update_day_night(0.0)
 
@@ -474,31 +473,12 @@ func open_merchant() -> void:
     _update_shop_buttons()
     shop_panel.visible = true
 
-func _connect_interaction_button() -> void:
-    var button := _find_interaction_button(get_tree().root)
-    if is_instance_valid(button) and not button.pressed.is_connected(_on_interaction_pressed):
-        button.pressed.connect(_on_interaction_pressed)
-
-func _find_interaction_button(node: Node) -> Button:
-    if node is Button and (node as Button).text == "FALAR": return node as Button
-    for child in node.get_children():
-        var found := _find_interaction_button(child)
-        if is_instance_valid(found): return found
-    return null
-
-func _on_interaction_pressed() -> void:
-    if not is_instance_valid(hero) or not is_instance_valid(merchant): return
-    if hero.global_position.distance_to(merchant.global_position) > 4.5: return
-    _hide_regular_dialogue()
+func interact_with_merchant() -> void:
+    if not is_instance_valid(hero) or not is_instance_valid(merchant):
+        return
+    if hero.global_position.distance_to(merchant.global_position) > 4.5:
+        return
     open_merchant()
-
-func _hide_regular_dialogue() -> void:
-    for candidate in get_tree().root.find_children("*", "PanelContainer", true, false):
-        var panel := candidate as PanelContainer
-        for label_node in panel.find_children("*", "Label", true, false):
-            if (label_node as Label).text == "Eldoria • Conversa":
-                panel.visible = false
-                return
 
 func _panel_style() -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
