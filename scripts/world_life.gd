@@ -334,10 +334,10 @@ func _create_ui() -> void:
     world_label.position = Vector2(0.0, 12.0)
     world_label.anchor_left = 0.5
     world_label.anchor_right = 0.5
-    world_label.offset_left = -270.0
-    world_label.offset_right = 270.0
+    world_label.offset_left = -130.0
+    world_label.offset_right = 130.0
     world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    world_label.add_theme_font_size_override("font_size", 15)
+    world_label.add_theme_font_size_override("font_size", 14)
     world_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
     layer.add_child(world_label)
 
