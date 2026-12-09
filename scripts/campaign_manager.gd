@@ -186,6 +186,9 @@ func _update_nearby_npc() -> void:
     for candidate in get_tree().get_nodes_in_group("village_npcs"):
         if not is_instance_valid(candidate):
             continue
+        # O mercador tem interação própria e não oferece a missão da campanha.
+        if candidate.is_in_group("merchants"):
+            continue
         var distance := hero.global_position.distance_to(candidate.global_position)
         if distance < nearest_distance:
             nearest_distance = distance
