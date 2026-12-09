@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name EldoriaPlayer
 
+const AnimationHelper = preload("res://scripts/animation_helper.gd")
+
 signal health_changed(current: int, maximum: int)
 signal experience_changed(current: int, needed: int, level: int)
 signal mana_changed(current: int, maximum: int)
@@ -51,6 +53,10 @@ var right_leg: Node3D
 var locomotion_blend: float = 0.0
 var hero_model: Node3D
 var hero_animation_player: AnimationPlayer
+var hero_animation_clips: Dictionary = {}
+var using_imported_hero: bool = false
+var hero_action_timer: float = 0.0
+var hero_airborne: bool = false
 var is_defeated: bool = false
 var defeat_panel: PanelContainer
 
@@ -75,6 +81,7 @@ func _physics_process(delta: float) -> void:
     dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
     dodge_timer = maxf(0.0, dodge_timer - delta)
     anim_time += delta
+    hero_action_timer = maxf(0.0, hero_action_timer - delta)
     fireball_cooldown = maxf(0.0, fireball_cooldown - delta)
     blast_cooldown = maxf(0.0, blast_cooldown - delta)
     blink_cooldown = maxf(0.0, blink_cooldown - delta)
@@ -117,11 +124,15 @@ func _physics_process(delta: float) -> void:
     var target_blend := clampf(horizontal_speed / move_speed, 0.0, 1.0)
     locomotion_blend = move_toward(locomotion_blend, target_blend, delta * 5.5)
     _animate_locomotion(delta, horizontal_speed)
-    if is_instance_valid(hero_animation_player) and not attacking:
+    if is_instance_valid(hero_animation_player) and not attacking and hero_action_timer <= 0.0:
         if not is_on_floor():
-            _play_hero_animation("jump")
+            if not hero_airborne:
+                _play_hero_animation("jump", false)
+            hero_airborne = true
         else:
-            _play_hero_animation("walk" if moving else "idle")
+            hero_airborne = false
+            var walk_speed := clampf(horizontal_speed / maxf(move_speed, 0.01), 0.75, 1.25)
+            _play_hero_animation("walk" if moving else "idle", true, walk_speed if moving else 1.0)
 
     if not is_on_floor():
         velocity.y -= 24.0 * delta
@@ -130,6 +141,9 @@ func _physics_process(delta: float) -> void:
     move_and_slide()
 
 func _animate_locomotion(delta: float, speed: float) -> void:
+    # O GLB já anima braços, pernas e tronco; não mova o rig inteiro por cima dele.
+    if using_imported_hero:
+        return
     if not is_instance_valid(left_arm) or not is_instance_valid(right_arm) or not is_instance_valid(left_leg) or not is_instance_valid(right_leg):
         if is_instance_valid(body_visual):
             body_visual.position.y = absf(sin(anim_time * 3.0)) * 0.025 * locomotion_blend
@@ -156,8 +170,10 @@ func attack() -> void:
     attacking = true
     combo_step = (combo_step % 3) + 1
 
-    if is_instance_valid(hero_animation_player):
-        _play_hero_animation("attack", false)
+    var attack_duration := 0.38
+    if is_instance_valid(hero_animation_player) and _play_hero_animation("attack", false):
+        attack_duration = maxf(attack_duration, AnimationHelper.current_duration(hero_animation_player))
+    hero_action_timer = attack_duration
     if is_instance_valid(sword_pivot):
         var swing := create_tween()
         swing.tween_property(sword_pivot, "rotation", Vector3(0.0, 0.0, 0.95), 0.10)
@@ -167,7 +183,7 @@ func attack() -> void:
     var strike := create_tween()
     strike.tween_interval(0.16)
     strike.tween_callback(_resolve_attack_hit)
-    strike.tween_interval(0.22)
+    strike.tween_interval(maxf(0.0, attack_duration - 0.16))
     strike.tween_callback(_finish_attack_animation)
 
 func _resolve_attack_hit() -> void:
@@ -543,8 +559,8 @@ func take_damage(amount: int) -> void:
     health = maxi(0, health - final_damage)
     invulnerability = 0.8
     health_changed.emit(health, max_health)
-    if is_instance_valid(hero_animation_player):
-        _play_hero_animation("hit", false)
+    if is_instance_valid(hero_animation_player) and _play_hero_animation("hit", false):
+        hero_action_timer = maxf(hero_action_timer, maxf(0.25, AnimationHelper.current_duration(hero_animation_player)))
     var flash := create_tween()
     flash.tween_property(hit_flash, "albedo_color", Color(1.0, 0.18, 0.12), 0.07)
     flash.tween_property(hit_flash, "albedo_color", Color(0.22, 0.34, 0.48), 0.22)
@@ -681,7 +697,7 @@ func _build_character() -> void:
     body_visual = Node3D.new()
     body_visual.name = "AnimatedBody"
     body_visual.visible = true
-    body_visual.position = Vector3(0.0, 0.08, 0.0)
+    body_visual.position = Vector3.ZERO
     body_visual.scale = Vector3.ONE
     add_child(body_visual)
 
@@ -696,6 +712,7 @@ func _build_character() -> void:
                 body_visual.add_child(hero_model)
                 hero_animation_player = _find_hero_animation_player(hero_model)
                 if is_instance_valid(hero_animation_player):
+                    AnimationHelper.make_animation_resources_local(hero_animation_player)
                     hero_animation_player.animation_finished.connect(_on_hero_animation_finished)
                     _play_hero_animation("idle")
                 var hero_bounds := _hero_model_bounds(hero_model, hero_model)
@@ -705,22 +722,24 @@ func _build_character() -> void:
                     var width_scale := 0.98 / hero_width
                     var safe_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
                     hero_model.scale = Vector3.ONE * safe_scale
-                    hero_model.position.y = -hero_bounds.position.y * safe_scale + 0.015
+                    hero_model.position.y = -hero_bounds.position.y * safe_scale
+                    using_imported_hero = true
                 else:
                     # Modelo importado com medidas invalidas: mantem-no invisivel e usa o guerreiro procedural.
                     hero_model.scale = Vector3.ONE * 0.0001
                     hero_model.visible = false
                     hero_animation_player = null
+                    using_imported_hero = false
                 if hero_model.visible:
                     var imported_armor := StandardMaterial3D.new()
                     imported_armor.albedo_color = Color(0.22, 0.36, 0.52)
                     hit_flash = imported_armor
                     var imported_collision := CollisionShape3D.new()
                     var imported_capsule := CapsuleShape3D.new()
-                    imported_capsule.radius = 0.38
-                    imported_capsule.height = 1.8
+                    imported_capsule.radius = 0.34
+                    imported_capsule.height = 1.72
                     imported_collision.shape = imported_capsule
-                    imported_collision.position.y = 0.9
+                    imported_collision.position.y = 0.86
                     add_child(imported_collision)
                     return
 
@@ -805,10 +824,10 @@ func _build_character() -> void:
 
     var collision := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
-    capsule.radius = 0.38
-    capsule.height = 1.8
+    capsule.radius = 0.34
+    capsule.height = 1.72
     collision.shape = capsule
-    collision.position.y = 0.9
+    collision.position.y = 0.86
     add_child(collision)
 
 func _find_hero_animation_player(node: Node) -> AnimationPlayer:
@@ -835,41 +854,37 @@ func _hero_model_bounds(node: Node, root: Node3D) -> AABB:
                 has_bounds = true
     return combined if has_bounds else AABB()
 
-func _play_hero_animation(action: String, looped: bool = true) -> bool:
+func _play_hero_animation(action: String, looped: bool = true, playback_speed: float = 1.0) -> bool:
     if not is_instance_valid(hero_animation_player):
         return false
     if (action == "idle" or action == "walk") and hero_animation_player.is_playing():
         var current := String(hero_animation_player.current_animation).to_lower()
         if current.contains("hit") or current.contains("attack"):
             return true
-    var hints := []
-    match action:
-        "idle": hints = ["idle"]
-        "walk": hints = ["walking_a", "walking_b", "walking_c", "walk"]
-        "run": hints = ["running_a", "running_b", "run"]
-        "attack": hints = ["1h_melee_attack_chop", "1h_melee_attack_slice", "1h_melee_attack_stab", "melee_attack", "sword_attack", "attack"]
-        "hit": hints = ["hit_a", "hit_b", "hit", "hurt"]
-        "death": hints = ["death_a", "death", "die"]
-        "jump": hints = ["jump_full_short", "jump_start", "jump_idle", "jump"]
-        "swim": hints = ["swim"]
-    var chosen := ""
-    for hint in hints:
-        for clip in hero_animation_player.get_animation_list():
-            var lower := String(clip).to_lower()
-            if lower.contains(hint) and not (action == "attack" and (lower.contains("idle") or lower.contains("hit"))):
-                chosen = String(clip)
-                break
-        if chosen != "":
-            break
-    if chosen == "":
-        return false
-    var anim := hero_animation_player.get_animation(chosen)
-    if anim != null:
-        anim.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
-    if hero_animation_player.current_animation != chosen or not hero_animation_player.is_playing():
-        hero_animation_player.play(chosen, 0.12)
-    return true
+    if not hero_animation_clips.has(action):
+        var hints: Array = []
+        match action:
+            "idle": hints = ["idle"]
+            "walk": hints = ["walking_a", "walking_b", "walking_c", "walk"]
+            "run": hints = ["running_a", "running_b", "run"]
+            "attack": hints = ["1h_melee_attack_chop", "1h_melee_attack_slice", "1h_melee_attack_stab", "melee_attack", "sword_attack", "attack"]
+            "hit": hints = ["hit_a", "hit_b", "hit", "hurt"]
+            "death": hints = ["death_a", "death", "die"]
+            "jump": hints = ["jump_full_short", "jump_start", "jump_idle", "jump"]
+            "swim": hints = ["swim"]
+        var chosen := AnimationHelper.find_clip(hero_animation_player, hints)
+        if action == "attack" and String(chosen).to_lower().contains("idle"):
+            chosen = StringName()
+        hero_animation_clips[action] = chosen
+    return AnimationHelper.play_clip(
+        hero_animation_player,
+        StringName(hero_animation_clips.get(action, "")),
+        looped,
+        0.16,
+        playback_speed
+    )
 
 func _on_hero_animation_finished(_animation_name: StringName) -> void:
-    if attacking:
-        attacking = false
+    # O temporizador do ataque respeita a duração real do clipe; não o encerre
+    # antecipadamente apenas porque o sinal chegou antes da janela de recuperação.
+    pass
