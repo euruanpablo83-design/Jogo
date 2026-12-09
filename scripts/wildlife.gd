@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const AnimationHelper = preload("res://scripts/animation_helper.gd")
+
 var wander_timer: float = 0.0
 var flee_timer: float = 0.0
 var anim_time: float = 0.0
@@ -10,6 +12,7 @@ var move_speed: float = 1.15
 @export var model_path: String = "res://assets/creatures/Doe.glb"
 var model_instance: Node3D
 var animation_player: AnimationPlayer
+var animation_clip_cache: Dictionary = {}
 var using_imported_model: bool = false
 var last_anim: String = ""
 var model_floor_offset: float = 0.0
@@ -35,6 +38,8 @@ func _ready() -> void:
         species = "doe"
         move_speed = 1.2
     _build_animal()
+    if is_instance_valid(animation_player):
+        AnimationHelper.make_animation_resources_local(animation_player)
     _play_model_animation("idle")
 
 func _physics_process(delta: float) -> void:
@@ -81,7 +86,7 @@ func _physics_process(delta: float) -> void:
     if wander_direction.length() > 0.1:
         rotation.y = lerp_angle(rotation.y, atan2(-wander_direction.x, -wander_direction.z), delta * 4.0)
         if using_imported_model:
-            _play_model_animation("walk")
+            _play_model_animation("walk", clampf(move_speed / 1.2, 0.75, 1.25))
         elif is_instance_valid(visual):
             visual.position.y = absf(sin(anim_time * 8.0)) * 0.025
     else:
@@ -98,13 +103,16 @@ func _physics_process(delta: float) -> void:
 func _build_animal() -> void:
     visual = Node3D.new()
     add_child(visual)
-    var collision := CollisionShape3D.new()
-    var shape := CapsuleShape3D.new()
-    shape.radius = 0.28
-    shape.height = 0.95
-    collision.shape = shape
-    collision.position.y = 0.48
-    add_child(collision)
+
+    var target_height := 0.58
+    var max_width := 0.72
+    if "Doe" in model_path:
+        target_height = 1.08
+        max_width = 1.15
+    elif "WildBoar" in model_path:
+        target_height = 0.78
+        max_width = 0.95
+
     if ResourceLoader.exists(model_path):
         var packed := load(model_path) as PackedScene
         if packed != null:
@@ -113,28 +121,22 @@ func _build_animal() -> void:
                 model_instance.rotation.y = PI
                 visual.add_child(model_instance)
                 var bounds := _model_bounds(model_instance, model_instance)
-                var target_height := 0.58
-                if "Doe" in model_path:
-                    target_height = 1.08
-                elif "WildBoar" in model_path:
-                    target_height = 0.78
                 var horizontal_size := maxf(bounds.size.x, bounds.size.z)
-                var max_width := 1.15 if "Doe" in model_path else (0.95 if "WildBoar" in model_path else 0.72)
                 var valid_bounds := bounds.size.y >= 0.25 and bounds.size.y <= 8.0 and horizontal_size >= 0.15 and horizontal_size <= 8.0
                 if valid_bounds:
                     var height_scale := target_height / bounds.size.y
                     var width_scale := max_width / horizontal_size
                     var model_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
                     model_instance.scale = Vector3.ONE * model_scale
-                    model_floor_offset = -bounds.position.y * model_scale + 0.02
-                else:
-                    model_instance.scale = Vector3.ONE * 0.0001
-                    model_floor_offset = 0.0
-                model_instance.position.y = model_floor_offset
-                animation_player = _find_animation_player(model_instance)
-                using_imported_model = animation_player != null and valid_bounds
-                if using_imported_model:
-                    return
+                    model_floor_offset = -bounds.position.y * model_scale
+                    model_instance.position.y = model_floor_offset
+                    animation_player = _find_animation_player(model_instance)
+                    using_imported_model = is_instance_valid(animation_player)
+                    if using_imported_model:
+                        _add_animal_collision(target_height, max_width)
+                        return
+                model_instance.visible = false
+
     var coat := StandardMaterial3D.new()
     coat.albedo_color = Color(0.48, 0.31, 0.17)
     coat.roughness = 0.95
@@ -176,6 +178,22 @@ func _build_animal() -> void:
             leg.position = Vector3(x, 0.25, z)
             leg.material_override = coat
             visual.add_child(leg)
+    _add_animal_collision(0.95, 0.72)
+
+
+func _add_animal_collision(model_height: float, model_width: float) -> void:
+    var collision_height := maxf(model_height, 0.5)
+    var collision_radius := clampf(model_width * 0.25, 0.16, 0.32)
+    collision_height = maxf(collision_height, collision_radius * 2.0)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = collision_radius
+    shape.height = collision_height
+    collision.shape = shape
+    collision.position.y = collision_height * 0.5
+    add_child(collision)
+
+
 func _find_animation_player(node: Node) -> AnimationPlayer:
     if node is AnimationPlayer:
         return node as AnimationPlayer
@@ -185,16 +203,15 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
             return found
     return null
 
-func _play_model_animation(wanted: String) -> void:
-    if not is_instance_valid(animation_player) or last_anim == wanted:
+func _play_model_animation(wanted: String, playback_speed: float = 1.0) -> void:
+    if not is_instance_valid(animation_player):
         return
-    var hints := ["idle"] if wanted == "idle" else ["walk", "run", "move"]
-    for hint in hints:
-        for clip in animation_player.get_animation_list():
-            if String(clip).to_lower().contains(hint):
-                animation_player.play(clip, 0.12)
-                last_anim = wanted
-                return
+    if not animation_clip_cache.has(wanted):
+        var hints: Array = ["idle"] if wanted == "idle" else ["walk", "run", "move"]
+        animation_clip_cache[wanted] = AnimationHelper.find_clip(animation_player, hints)
+    var chosen := StringName(animation_clip_cache.get(wanted, ""))
+    if AnimationHelper.play_clip(animation_player, chosen, true, 0.16, playback_speed):
+        last_anim = wanted
 
 func _model_bounds(node: Node, root: Node3D) -> AABB:
     var combined := AABB()
