@@ -7,9 +7,13 @@ const WildlifeScript = preload("res://scripts/wildlife.gd")
 const NPCScript = preload("res://scripts/npc.gd")
 const ChestScript = preload("res://scripts/treasure_chest.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
+const VisualEffectsScript = preload("res://scripts/visual_effects.gd")
 
 var hero: EldoriaPlayer
 var camera: Camera3D
+var visual_effects: Node3D
+var camera_shake_timer: float = 0.0
+var camera_shake_strength: float = 0.0
 var health_label: Label
 var health_bar: ProgressBar
 var level_label: Label
@@ -69,6 +73,10 @@ const MAX_POPULATION: int = MAX_HOSTILES + MAX_WILDLIFE
 
 func _ready() -> void:
     _create_environment()
+    visual_effects = VisualEffectsScript.new()
+    visual_effects.name = "VisualEffects"
+    add_child(visual_effects)
+    visual_effects.add_to_group("visual_effects")
     _create_player()
     _update_chunks(true)
     spawn_rng.randomize()
@@ -110,8 +118,24 @@ func _process(delta: float) -> void:
         var target := hero.global_position + Vector3(0.0, 0.8, 0.0)
         var horizontal := cos(camera_pitch) * camera_distance
         var offset := Vector3(sin(camera_yaw) * horizontal, sin(camera_pitch) * camera_distance, cos(camera_yaw) * horizontal)
-        camera.global_position = camera.global_position.lerp(target + offset, minf(1.0, delta * 7.0))
+        var shake_offset := Vector3.ZERO
+        if camera_shake_timer > 0.0:
+            camera_shake_timer = maxf(0.0, camera_shake_timer - delta)
+            var shake_fade := camera_shake_timer / 0.24
+            shake_offset = Vector3(
+                randf_range(-1.0, 1.0),
+                randf_range(-0.65, 0.65),
+                randf_range(-1.0, 1.0)
+            ) * camera_shake_strength * shake_fade
+        camera.global_position = camera.global_position.lerp(target + offset + shake_offset, minf(1.0, delta * 7.0))
         camera.look_at(target, Vector3.UP)
+
+
+func trigger_camera_shake(strength: float, duration: float) -> void:
+    if is_instance_valid(visual_effects) and int(visual_effects.get("visual_quality")) <= 0:
+        return
+    camera_shake_strength = maxf(camera_shake_strength, clampf(strength, 0.0, 0.25))
+    camera_shake_timer = maxf(camera_shake_timer, clampf(duration, 0.0, 0.35))
 
 
 func _update_chunks(force: bool) -> void:
