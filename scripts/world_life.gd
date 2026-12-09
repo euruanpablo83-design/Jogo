@@ -116,11 +116,11 @@ func _update_day_night(_delta: float) -> void:
     if is_instance_valid(world_environment) and world_environment.environment != null:
         var env := world_environment.environment
         # Ambiente claro durante o dia e uma luz azul mínima durante a noite.
-        env.ambient_light_energy = lerpf(0.18, 1.35, effective_daylight)
+        env.ambient_light_energy = lerpf(0.18, 1.00, effective_daylight)
         env.ambient_light_color = Color(0.20, 0.25, 0.40).lerp(
             Color(0.88, 0.91, 0.96), effective_daylight
         )
-        env.tonemap_exposure = lerpf(1.00, 1.18, effective_daylight)
+        env.tonemap_exposure = lerpf(1.00, 1.08, effective_daylight)
 
     if is_instance_valid(sun):
         # O sol nasce por volta das 05h e atinge a elevação máxima às 12h.
@@ -128,7 +128,7 @@ func _update_day_night(_delta: float) -> void:
         var solar_progress := clampf((time_of_day - 5.0) / 14.0, 0.0, 1.0)
         var solar_elevation := sin(solar_progress * PI)
         sun.rotation_degrees = Vector3(-solar_elevation * 70.0, -32.0, 0.0)
-        sun.light_energy = lerpf(0.02, 2.40, effective_daylight)
+        sun.light_energy = lerpf(0.02, 1.90, effective_daylight)
         sun.light_color = Color(0.42, 0.48, 0.68).lerp(
             Color(1.0, 0.96, 0.86), effective_daylight
         )
@@ -156,8 +156,8 @@ func _update_world_label() -> void:
     var ambient_energy := 0.0
     if is_instance_valid(world_environment) and world_environment.environment != null:
         ambient_energy = world_environment.environment.ambient_light_energy
-    world_label.text = "%02d:%02d • %s • %s  |  Sol: %.2f  |  Ambiente: %.2f" % [
-        hour, minute, "Dia" if is_daytime() else "Noite", weather, sun_energy, ambient_energy
+    world_label.text = "%02d:%02d • %s • %s  |  Sol: %.2f  |  Ambiente: %.2f  |  Exp: %.2f" % [
+        hour, minute, "Dia" if is_daytime() else "Noite", weather, sun_energy, ambient_energy, world_environment.environment.tonemap_exposure if is_instance_valid(world_environment) and world_environment.environment != null else 1.0
     ]
     _update_shop_gold()
 
@@ -272,8 +272,8 @@ func _create_ui() -> void:
     world_label.position = Vector2(0.0, 12.0)
     world_label.anchor_left = 0.5
     world_label.anchor_right = 0.5
-    world_label.offset_left = -175.0
-    world_label.offset_right = 175.0
+    world_label.offset_left = -270.0
+    world_label.offset_right = 270.0
     world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     world_label.add_theme_font_size_override("font_size", 15)
     world_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
