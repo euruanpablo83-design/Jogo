@@ -37,11 +37,17 @@ func _process(delta: float) -> void:
     _connect_enemy_signals()
     _update_nearby_npc()
 
-    if quest_state == 2 and not is_instance_valid(boss_ref):
-        boss_retry_timer -= delta
-        if boss_retry_timer <= 0.0:
-            boss_retry_timer = 2.0
-            _spawn_campaign_boss()
+    if quest_state == 2:
+        # Recupera a referencia se o chefe ainda existe na arvore, evitando duplicatas.
+        if not is_instance_valid(boss_ref):
+            boss_ref = _find_existing_campaign_boss()
+        if not is_instance_valid(boss_ref):
+            boss_retry_timer -= delta
+            if boss_retry_timer <= 0.0:
+                boss_retry_timer = 2.0
+                _spawn_campaign_boss()
+        else:
+            boss_retry_timer = 0.0
 
 func _create_ui() -> void:
     var layer := CanvasLayer.new()
@@ -278,9 +284,26 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
     else:
         _update_tracker()
 
+func _find_existing_campaign_boss() -> Node3D:
+    for candidate in get_tree().get_nodes_in_group("campaign_boss"):
+        if not is_instance_valid(candidate):
+            continue
+        if candidate.get("defeated") == false:
+            return candidate as Node3D
+    return null
+
+
 func _spawn_campaign_boss() -> void:
     if not is_instance_valid(world) or not is_instance_valid(hero):
         return
+
+    # Uma instancia viva do grupo tem prioridade sobre qualquer novo spawn.
+    var existing_boss := _find_existing_campaign_boss()
+    if is_instance_valid(existing_boss):
+        boss_ref = existing_boss
+        boss_retry_timer = 0.0
+        return
+
     var boss := EnemyScript.new() as EldoriaEnemy
     boss.name = "Guardiao_das_Ruinas"
     boss.max_health = BOSS_HEALTH
