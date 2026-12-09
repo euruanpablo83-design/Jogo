@@ -347,6 +347,12 @@ func equip_item(item_name: String) -> bool:
 
 func save_game() -> bool:
     var save := ConfigFile.new()
+    # Preserva a seção da campanha gravada pelo CampaignManager.
+    if FileAccess.file_exists("user://eldoria_save.cfg"):
+        var load_error := save.load("user://eldoria_save.cfg")
+        if load_error != OK:
+            spell_message.emit("Falha ao ler o salvamento existente")
+            return false
     save.set_value("player", "position", global_position)
     save.set_value("player", "health", health)
     save.set_value("player", "max_health", max_health)
@@ -393,6 +399,12 @@ func load_game() -> bool:
     mana_changed.emit(int(mana), max_mana)
     experience_changed.emit(experience, level * 100, level)
     inventory_changed.emit(inventory.duplicate())
+
+    # O carregamento manual do personagem também restaura a campanha do mesmo arquivo.
+    var campaign_manager := get_parent().get_node_or_null("CampaignManager") if is_instance_valid(get_parent()) else null
+    if is_instance_valid(campaign_manager) and campaign_manager.has_method("load_campaign_progress"):
+        campaign_manager.call("load_campaign_progress")
+
     spell_message.emit("Jogo carregado")
     return true
 
