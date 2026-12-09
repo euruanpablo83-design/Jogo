@@ -223,6 +223,17 @@ func _change_brightness(amount: float) -> void:
     _save_brightness_setting()
     _update_day_night(0.0)
 
+func change_brightness(amount: float) -> void:
+    _change_brightness(amount)
+
+func set_debug_enabled(enabled: bool) -> void:
+    if debug_enabled == enabled:
+        _update_debug_label()
+        return
+    debug_enabled = enabled
+    _save_brightness_setting()
+    _update_debug_label()
+
 func _change_weather() -> void:
     var choices := ["Céu limpo", "Chuva", "Neblina", "Tempestade"]
     var next_weather: String = choices[rng.randi_range(0, choices.size() - 1)]

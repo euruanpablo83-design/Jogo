@@ -39,6 +39,16 @@ var inventory_button: Button
 var inventory_panel: PanelContainer
 var inventory_label: Label
 var gear_buttons_container: VBoxContainer
+var pause_button: Button
+var hud_safe_root: Control
+var pause_layer: CanvasLayer
+var pause_overlay: ColorRect
+var pause_panel: PanelContainer
+var pause_brightness_label: Label
+var pause_debug_check: CheckBox
+var pause_status_label: Label
+var pause_exit_dialog: ConfirmationDialog
+var return_to_pause_after_inventory: bool = false
 var camera_yaw: float = 0.785
 var camera_pitch: float = 0.95
 var camera_distance: float = 13.5
@@ -1001,6 +1011,7 @@ func _create_hud() -> void:
     safe_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _apply_hud_safe_area(safe_root)
+    hud_safe_root = safe_root
     layer.add_child(safe_root)
 
     # Painel de status compacto, com barras legiveis em telas pequenas.
@@ -1153,6 +1164,20 @@ func _create_hud() -> void:
     inventory_button.pressed.connect(_toggle_inventory)
     safe_root.add_child(inventory_button)
 
+    pause_button = Button.new()
+    pause_button.name = "PauseButton"
+    pause_button.text = "PAUSA"
+    pause_button.anchor_left = 1.0
+    pause_button.anchor_right = 1.0
+    pause_button.anchor_top = 0.0
+    pause_button.anchor_bottom = 0.0
+    pause_button.position = Vector2(-306.0, 18.0)
+    pause_button.custom_minimum_size = Vector2(64.0, 48.0)
+    pause_button.add_theme_font_size_override("font_size", 12)
+    _style_hud_button(pause_button)
+    pause_button.pressed.connect(_open_pause_menu)
+    safe_root.add_child(pause_button)
+
     inventory_panel = PanelContainer.new()
     inventory_panel.anchor_left = 0.5
     inventory_panel.anchor_right = 0.5
@@ -1293,6 +1318,288 @@ func _create_hud() -> void:
     dialogue_box.add_child(close_dialogue)
     _style_hud_button(close_dialogue)
     _apply_hud_font_recursive(layer)
+    _create_pause_menu()
+
+
+func _create_pause_menu() -> void:
+    pause_layer = CanvasLayer.new()
+    pause_layer.name = "PauseMenuLayer"
+    pause_layer.layer = 20
+    pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(pause_layer)
+
+    pause_overlay = ColorRect.new()
+    pause_overlay.name = "PauseOverlay"
+    pause_overlay.color = Color(0.008, 0.016, 0.025, 0.84)
+    pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+    pause_overlay.visible = false
+    pause_layer.add_child(pause_overlay)
+
+    var pause_safe_root := Control.new()
+    pause_safe_root.name = "PauseSafeArea"
+    pause_safe_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    pause_safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _apply_hud_safe_area(pause_safe_root)
+    pause_overlay.add_child(pause_safe_root)
+
+    var center := CenterContainer.new()
+    center.name = "PauseCenter"
+    center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    pause_safe_root.add_child(center)
+
+    pause_panel = PanelContainer.new()
+    pause_panel.name = "PausePanel"
+    pause_panel.custom_minimum_size = Vector2(430.0, 0.0)
+    pause_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+    pause_panel.add_theme_stylebox_override(
+        "panel",
+        _make_ui_panel_style(
+            Color(0.025, 0.055, 0.075, 0.98),
+            Color(0.76, 0.64, 0.37, 1.0),
+            16,
+            2
+        )
+    )
+    center.add_child(pause_panel)
+
+    var content := VBoxContainer.new()
+    content.name = "PauseContent"
+    content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    content.add_theme_constant_override("separation", 8)
+    pause_panel.add_child(content)
+
+    var title := Label.new()
+    title.text = "JOGO PAUSADO"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    title.add_theme_font_size_override("font_size", 25)
+    title.add_theme_color_override("font_color", Color(0.96, 0.84, 0.59))
+    content.add_child(title)
+
+    _add_pause_button(content, "CONTINUAR", _close_pause_menu)
+    _add_pause_button(content, "MOCHILA", _open_pause_inventory)
+    _add_pause_button(content, "SALVAR", _pause_save_game)
+    _add_pause_button(content, "CARREGAR", _pause_load_game)
+
+    var brightness_title := Label.new()
+    brightness_title.text = "BRILHO"
+    brightness_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    brightness_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    brightness_title.add_theme_font_size_override("font_size", 17)
+    brightness_title.add_theme_color_override("font_color", Color(0.91, 0.88, 0.77))
+    content.add_child(brightness_title)
+
+    var brightness_row := HBoxContainer.new()
+    brightness_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    brightness_row.alignment = BoxContainer.ALIGNMENT_CENTER
+    brightness_row.add_theme_constant_override("separation", 12)
+    content.add_child(brightness_row)
+
+    var brightness_down := Button.new()
+    brightness_down.text = "−"
+    brightness_down.custom_minimum_size = Vector2(58.0, 48.0)
+    brightness_down.mouse_filter = Control.MOUSE_FILTER_STOP
+    brightness_down.pressed.connect(_on_pause_brightness_changed.bind(-0.05))
+    _style_hud_button(brightness_down)
+    brightness_row.add_child(brightness_down)
+
+    pause_brightness_label = Label.new()
+    pause_brightness_label.custom_minimum_size = Vector2(120.0, 48.0)
+    pause_brightness_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    pause_brightness_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    pause_brightness_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    pause_brightness_label.add_theme_font_size_override("font_size", 20)
+    pause_brightness_label.add_theme_color_override("font_color", Color(0.96, 0.89, 0.69))
+    brightness_row.add_child(pause_brightness_label)
+
+    var brightness_up := Button.new()
+    brightness_up.text = "+"
+    brightness_up.custom_minimum_size = Vector2(58.0, 48.0)
+    brightness_up.mouse_filter = Control.MOUSE_FILTER_STOP
+    brightness_up.pressed.connect(_on_pause_brightness_changed.bind(0.05))
+    _style_hud_button(brightness_up)
+    brightness_row.add_child(brightness_up)
+
+    var settings_title := Label.new()
+    settings_title.text = "CONFIGURAÇÕES"
+    settings_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    settings_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    settings_title.add_theme_font_size_override("font_size", 17)
+    settings_title.add_theme_color_override("font_color", Color(0.91, 0.88, 0.77))
+    content.add_child(settings_title)
+
+    pause_debug_check = CheckBox.new()
+    pause_debug_check.text = "Mostrar informações de debug (FPS, sol e ambiente)"
+    pause_debug_check.mouse_filter = Control.MOUSE_FILTER_STOP
+    pause_debug_check.custom_minimum_size = Vector2(0.0, 42.0)
+    pause_debug_check.add_theme_font_size_override("font_size", 13)
+    pause_debug_check.add_theme_color_override("font_color", Color(0.90, 0.92, 0.88))
+    pause_debug_check.toggled.connect(_on_pause_debug_toggled)
+    content.add_child(pause_debug_check)
+
+    pause_status_label = Label.new()
+    pause_status_label.text = ""
+    pause_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    pause_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    pause_status_label.add_theme_font_size_override("font_size", 13)
+    pause_status_label.add_theme_color_override("font_color", Color(0.76, 0.88, 0.76))
+    content.add_child(pause_status_label)
+
+    var return_button := _add_pause_button(
+        content,
+        "VOLTAR AO MENU INICIAL",
+        _confirm_return_to_main_menu
+    )
+    return_button.add_theme_stylebox_override(
+        "normal",
+        _make_ui_style(
+            Color(0.36, 0.10, 0.09, 0.98),
+            Color(0.88, 0.48, 0.36, 0.95),
+            12,
+            2
+        )
+    )
+    return_button.add_theme_stylebox_override(
+        "pressed",
+        _make_ui_style(
+            Color(0.24, 0.06, 0.06, 1.0),
+            Color(1.0, 0.72, 0.58, 1.0),
+            12,
+            2
+        )
+    )
+
+    pause_exit_dialog = ConfirmationDialog.new()
+    pause_exit_dialog.title = "VOLTAR AO MENU INICIAL"
+    pause_exit_dialog.dialog_text = "Deseja voltar ao menu inicial? O progresso feito depois do último salvamento não será guardado."
+    pause_exit_dialog.ok_button_text = "VOLTAR AO MENU"
+    pause_exit_dialog.cancel_button_text = "CANCELAR"
+    pause_exit_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+    pause_exit_dialog.confirmed.connect(_return_to_main_menu)
+    pause_layer.add_child(pause_exit_dialog)
+
+    _refresh_pause_settings_ui()
+
+
+func _add_pause_button(parent: VBoxContainer, caption: String, callback: Callable) -> Button:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(0.0, 48.0)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
+    button.add_theme_font_size_override("font_size", 16)
+    button.focus_mode = Control.FOCUS_NONE
+    button.pressed.connect(callback)
+    _style_hud_button(button)
+    parent.add_child(button)
+    return button
+
+
+func _open_pause_menu() -> void:
+    if not is_instance_valid(hero) or hero.is_defeated:
+        return
+    if is_instance_valid(inventory_panel) and inventory_panel.visible:
+        inventory_panel.visible = false
+        if inventory_panel.get_parent() != hud_safe_root:
+            inventory_panel.reparent(hud_safe_root, false)
+        return_to_pause_after_inventory = false
+    attack_held = false
+    hero.move_input = Vector2.ZERO
+    if is_instance_valid(move_joystick):
+        move_joystick.value = Vector2.ZERO
+    pause_status_label.text = ""
+    _refresh_pause_settings_ui()
+    pause_panel.visible = true
+    pause_overlay.visible = true
+    get_tree().paused = true
+
+
+func _close_pause_menu() -> void:
+    if is_instance_valid(pause_overlay):
+        pause_overlay.visible = false
+    if is_instance_valid(pause_panel):
+        pause_panel.visible = false
+    return_to_pause_after_inventory = false
+    if is_instance_valid(move_joystick):
+        move_joystick.value = Vector2.ZERO
+    if is_instance_valid(hero):
+        hero.move_input = Vector2.ZERO
+    get_tree().paused = false
+
+
+func _open_pause_inventory() -> void:
+    if not is_instance_valid(inventory_panel) or not is_instance_valid(pause_overlay):
+        return
+    return_to_pause_after_inventory = true
+    pause_panel.visible = false
+    if inventory_panel.get_parent() != pause_overlay:
+        inventory_panel.reparent(pause_overlay, false)
+    inventory_panel.visible = true
+    _on_inventory_changed(hero.inventory)
+
+
+func _pause_save_game() -> void:
+    if not is_instance_valid(hero):
+        pause_status_label.text = "Jogador indisponível."
+        return
+    var saved: bool = hero.save_game()
+    pause_status_label.text = "Jogo salvo com sucesso." if saved else "Falha ao salvar o jogo."
+
+
+func _pause_load_game() -> void:
+    if not is_instance_valid(hero):
+        pause_status_label.text = "Jogador indisponível."
+        return
+    var loaded: bool = hero.load_game()
+    pause_status_label.text = "Progresso carregado." if loaded else "Falha ao carregar o progresso."
+    if loaded:
+        hero.move_input = Vector2.ZERO
+        _refresh_hud()
+        _on_inventory_changed(hero.inventory)
+
+
+func _on_pause_brightness_changed(amount: float) -> void:
+    var world_life := get_node_or_null("WorldLife")
+    if is_instance_valid(world_life) and world_life.has_method("change_brightness"):
+        world_life.call("change_brightness", amount)
+    _refresh_pause_settings_ui()
+
+
+func _on_pause_debug_toggled(enabled: bool) -> void:
+    var world_life := get_node_or_null("WorldLife")
+    if is_instance_valid(world_life) and world_life.has_method("set_debug_enabled"):
+        world_life.call("set_debug_enabled", enabled)
+    _refresh_pause_settings_ui()
+
+
+func _refresh_pause_settings_ui() -> void:
+    if not is_instance_valid(pause_brightness_label) or not is_instance_valid(pause_debug_check):
+        return
+    var world_life := get_node_or_null("WorldLife")
+    if not is_instance_valid(world_life):
+        pause_brightness_label.text = "1.00"
+        pause_debug_check.set_pressed_no_signal(false)
+        return
+    pause_brightness_label.text = "%.2f" % float(world_life.get("brightness_level"))
+    pause_debug_check.set_pressed_no_signal(bool(world_life.get("debug_enabled")))
+
+
+func _confirm_return_to_main_menu() -> void:
+    if is_instance_valid(pause_exit_dialog):
+        pause_exit_dialog.popup_centered(Vector2i(560, 240))
+
+
+func _return_to_main_menu() -> void:
+    var tree := get_tree()
+    tree.paused = false
+    var error := tree.change_scene_to_file("res://scenes/menu.tscn")
+    if error != OK:
+        push_error("Não foi possível voltar ao menu inicial (erro %d)." % error)
+        tree.paused = true
+        pause_overlay.visible = true
+        pause_panel.visible = true
 
 
 func _create_skill_button(layer: Control, caption: String, offset: Vector2, color: Color) -> Button:
@@ -1485,6 +1792,15 @@ func _on_use_mana() -> void:
 func _close_inventory() -> void:
     if is_instance_valid(inventory_panel):
         inventory_panel.visible = false
+        if return_to_pause_after_inventory:
+            if inventory_panel.get_parent() != hud_safe_root:
+                inventory_panel.reparent(hud_safe_root, false)
+            return_to_pause_after_inventory = false
+            if is_instance_valid(pause_panel):
+                pause_panel.visible = true
+            if is_instance_valid(pause_overlay):
+                pause_overlay.visible = true
+            _refresh_pause_settings_ui()
 
 func _close_dialogue() -> void:
     if is_instance_valid(dialogue_panel):
@@ -1502,6 +1818,9 @@ func set_context_interactions_suppressed(value: bool) -> void:
 func _toggle_inventory() -> void:
     if not is_instance_valid(inventory_panel):
         return
+    if inventory_panel.get_parent() != hud_safe_root:
+        inventory_panel.reparent(hud_safe_root, false)
+    return_to_pause_after_inventory = false
     inventory_panel.visible = not inventory_panel.visible
     if inventory_panel.visible:
         _on_inventory_changed(hero.inventory)
