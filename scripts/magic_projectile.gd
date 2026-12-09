@@ -37,8 +37,8 @@ func _ready() -> void:
     trail_particles.initial_velocity_min = 0.5
     trail_particles.initial_velocity_max = 1.6
     trail_particles.gravity = Vector3.ZERO
-    trail_particles.scale_min = 0.06
-    trail_particles.scale_max = 0.15
+    trail_particles.scale_amount_min = 0.06
+    trail_particles.scale_amount_max = 0.15
     trail_particles.color = Color(1.0, 0.32, 0.06, 0.85)
     var trail_process := ParticleProcessMaterial.new()
     trail_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -71,6 +71,7 @@ func _ready() -> void:
 func configure(flight_direction: Vector3, hit_damage: int) -> void:
     direction = flight_direction.normalized()
     damage = hit_damage
+    rotation.y = atan2(-direction.x, -direction.z)
 
 func _physics_process(delta: float) -> void:
     if exploded:
