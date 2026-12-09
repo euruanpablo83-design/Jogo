@@ -348,12 +348,6 @@ func _save_campaign_progress() -> bool:
     save.set_value("campaign", "defeated_count", defeated_count)
     save.set_value("campaign", "guardian_defeated", guardian_defeated)
     save.set_value("campaign", "campaign_completed", campaign_completed)
-    var error := save.save(SAVE_PATH)
-    if error != OK:
-        _notify_save_feedback("Falha ao salvar")
-        push_error("Falha ao salvar o progresso da campanha (erro %d)." % error)
-        return false
-
     # Grava campanha e personagem no mesmo ConfigFile e em uma única operação,
     # evitando que um encerramento entre duas gravações deixe dados desencontrados.
     if is_instance_valid(hero) and hero.has_method("write_player_save_data"):
