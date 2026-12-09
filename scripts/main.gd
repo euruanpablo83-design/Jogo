@@ -47,6 +47,7 @@ var pause_overlay: ColorRect
 var pause_panel: PanelContainer
 var pause_brightness_label: Label
 var pause_debug_check: CheckBox
+var pause_quality_option: OptionButton
 var pause_status_label: Label
 var pause_exit_dialog: ConfirmationDialog
 var return_to_pause_after_inventory: bool = false
@@ -493,7 +494,7 @@ func _spawn_village_npcs() -> void:
             var width_scale := 1.0 / horizontal_size
             var model_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
             model.scale = Vector3.ONE * model_scale
-            model.position.y = -npc_bounds.position.y * model_scale + 0.02
+            model.position.y = -npc_bounds.position.y * model_scale
         else:
             model.scale = Vector3.ONE * 0.0001
         npc.add_child(model)
@@ -833,7 +834,7 @@ func _create_bush(pos: Vector3, parent: Node3D = null) -> void:
 func _create_player() -> void:
     hero = PlayerScript.new()
     hero.name = "Player"
-    hero.position = Vector3(0.0, _terrain_mesh_height(0.0, 0.0) + 0.04, 0.0)
+    hero.position = Vector3(0.0, _terrain_mesh_height(0.0, 0.0), 0.0)
     hero.health_changed.connect(_on_health_changed)
     hero.experience_changed.connect(_on_experience_changed)
     hero.mana_changed.connect(_on_mana_changed)
@@ -1479,6 +1480,23 @@ func _create_pause_menu() -> void:
     settings_title.add_theme_color_override("font_color", Color(0.91, 0.88, 0.77))
     content.add_child(settings_title)
 
+    var quality_label := Label.new()
+    quality_label.text = "QUALIDADE VISUAL"
+    quality_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    quality_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    quality_label.add_theme_font_size_override("font_size", 15)
+    content.add_child(quality_label)
+
+    pause_quality_option = OptionButton.new()
+    pause_quality_option.custom_minimum_size = Vector2(0.0, 48.0)
+    pause_quality_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    pause_quality_option.mouse_filter = Control.MOUSE_FILTER_STOP
+    pause_quality_option.add_item("Baixa", 0)
+    pause_quality_option.add_item("Média", 1)
+    pause_quality_option.add_item("Alta", 2)
+    pause_quality_option.item_selected.connect(_on_pause_quality_selected)
+    content.add_child(pause_quality_option)
+
     pause_debug_check = CheckBox.new()
     pause_debug_check.text = "Mostrar informações de debug (FPS, sol e ambiente)"
     pause_debug_check.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1623,8 +1641,15 @@ func _on_pause_debug_toggled(enabled: bool) -> void:
     _refresh_pause_settings_ui()
 
 
+func _on_pause_quality_selected(index: int) -> void:
+    var world_life := get_node_or_null("WorldLife")
+    if is_instance_valid(world_life) and world_life.has_method("set_visual_quality"):
+        world_life.call("set_visual_quality", index)
+    _refresh_pause_settings_ui()
+
+
 func _refresh_pause_settings_ui() -> void:
-    if not is_instance_valid(pause_brightness_label) or not is_instance_valid(pause_debug_check):
+    if not is_instance_valid(pause_brightness_label) or not is_instance_valid(pause_debug_check) or not is_instance_valid(pause_quality_option):
         return
     var world_life := get_node_or_null("WorldLife")
     if not is_instance_valid(world_life):
@@ -1633,6 +1658,7 @@ func _refresh_pause_settings_ui() -> void:
         return
     pause_brightness_label.text = "%.2f" % float(world_life.get("brightness_level"))
     pause_debug_check.set_pressed_no_signal(bool(world_life.get("debug_enabled")))
+    pause_quality_option.select(clampi(int(world_life.get("visual_quality")), 0, 2))
 
 
 func _confirm_return_to_main_menu() -> void:
