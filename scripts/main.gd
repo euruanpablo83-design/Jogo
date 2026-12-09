@@ -1597,16 +1597,16 @@ func _refresh_world_info() -> void:
     gold_label.text = "MOEDAS  %d" % int(hero.gold)
 
 func _apply_hud_safe_area(target: Control) -> void:
-    var viewport_size := get_viewport_rect().size
-    var window_size := DisplayServer.window_get_size()
-    var safe_rect := DisplayServer.get_display_safe_area()
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    var window_size: Vector2i = DisplayServer.window_get_size()
+    var safe_rect: Rect2i = DisplayServer.get_display_safe_area()
     var left_margin := 24.0
     var top_margin := 18.0
     var right_margin := 24.0
     var bottom_margin := 18.0
     if window_size.x > 0 and window_size.y > 0 and safe_rect.size.x > 0 and safe_rect.size.y > 0:
-        var scale_x := viewport_size.x / float(window_size.x)
-        var scale_y := viewport_size.y / float(window_size.y)
+        var scale_x: float = viewport_size.x / float(window_size.x)
+        var scale_y: float = viewport_size.y / float(window_size.y)
         left_margin += float(safe_rect.position.x) * scale_x
         top_margin += float(safe_rect.position.y) * scale_y
         right_margin += float(window_size.x - safe_rect.end.x) * scale_x
