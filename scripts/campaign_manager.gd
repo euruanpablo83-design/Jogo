@@ -354,13 +354,16 @@ func _save_campaign_progress() -> bool:
         push_error("Falha ao salvar o progresso da campanha (erro %d)." % error)
         return false
 
-    # A campanha já foi gravada; agora o save do personagem preserva essa seção
-    # e atualiza nível, XP, vida, inventário, equipamentos, posição e moedas.
-    if is_instance_valid(hero) and hero.has_method("save_game"):
-        var player_saved: bool = bool(hero.call("save_game", false))
-        if not player_saved:
-            _notify_save_feedback("Falha ao salvar")
-            return false
+    # Grava campanha e personagem no mesmo ConfigFile e em uma única operação,
+    # evitando que um encerramento entre duas gravações deixe dados desencontrados.
+    if is_instance_valid(hero) and hero.has_method("write_player_save_data"):
+        hero.call("write_player_save_data", save)
+
+    var error := save.save(SAVE_PATH)
+    if error != OK:
+        _notify_save_feedback("Falha ao salvar")
+        push_error("Falha ao gravar campanha e personagem (erro %d)." % error)
+        return false
 
     _notify_save_feedback("Jogo salvo")
     return true
