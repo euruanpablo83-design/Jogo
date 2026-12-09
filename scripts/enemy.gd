@@ -1,6 +1,7 @@
 extends CharacterBody3D
 class_name EldoriaEnemy
 
+const AnimationHelper = preload("res://scripts/animation_helper.gd")
 const LootScript = preload("res://scripts/loot_system.gd")
 
 signal defeated_signal(enemy: Node3D)
@@ -21,6 +22,8 @@ var anim_time: float = 0.0
 @export var model_path: String = "res://assets/creatures/minion-a01.glb"
 var model_instance: Node3D
 var animation_player: AnimationPlayer
+var animation_clip_cache: Dictionary = {}
+var hit_reaction_timer: float = 0.0
 var using_imported_model: bool = false
 
 # IA de combate: cada familia possui ritmo e comportamento proprios.
@@ -46,12 +49,15 @@ func _ready() -> void:
     player = get_tree().get_first_node_in_group("player")
     _configure_archetype()
     _build_enemy()
+    if is_instance_valid(animation_player):
+        AnimationHelper.make_animation_resources_local(animation_player)
     _play_model_animation("idle")
 
 func _physics_process(delta: float) -> void:
     if defeated:
         return
     anim_time += delta
+    hit_reaction_timer = maxf(0.0, hit_reaction_timer - delta)
     attack_timer = maxf(0.0, attack_timer - delta)
     special_cooldown = maxf(0.0, special_cooldown - delta)
     dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
@@ -112,14 +118,14 @@ func _physics_process(delta: float) -> void:
             velocity.x = move_direction.x * move_speed
             velocity.z = move_direction.z * move_speed
             rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
-            if using_imported_model:
-                _play_model_animation("walk")
+            if using_imported_model and hit_reaction_timer <= 0.0:
+                _play_model_animation("walk", true, clampf(move_speed / 2.0, 0.75, 1.25))
             elif is_instance_valid(body_visual):
                 body_visual.position.y = absf(sin(anim_time * 9.0)) * 0.035
         else:
             velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
             velocity.z = move_toward(velocity.z, 0.0, move_speed * 5.0 * delta)
-            if using_imported_model:
+            if using_imported_model and hit_reaction_timer <= 0.0:
                 _play_model_animation("idle")
             elif is_instance_valid(body_visual):
                 body_visual.position.y = absf(sin(anim_time * 2.0)) * 0.012
@@ -286,7 +292,8 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
         var push := (global_position - attacker_position).normalized()
         global_position += push * 0.28
     if using_imported_model and is_instance_valid(model_instance):
-        _play_model_animation("hit", false)
+        if _play_model_animation("hit", false):
+            hit_reaction_timer = maxf(0.28, AnimationHelper.current_duration(animation_player))
         var flash := create_tween()
         flash.tween_property(model_instance, "modulate", Color(1.0, 0.35, 0.28), 0.06)
         flash.tween_property(model_instance, "modulate", Color.WHITE, 0.2)
@@ -322,13 +329,22 @@ func take_damage(amount: int, attacker_position: Vector3 = Vector3.ZERO) -> void
 func _build_enemy() -> void:
     body_visual = Node3D.new()
     add_child(body_visual)
-    var collision := CollisionShape3D.new()
-    var shape := CapsuleShape3D.new()
-    shape.radius = 0.38
-    shape.height = 1.55
-    collision.shape = shape
-    collision.position.y = 0.78
-    add_child(collision)
+
+    var target_height := 1.55
+    var max_width := 0.78
+    if "minion-a01" in model_path or "minion-b01" in model_path:
+        target_height = 1.12
+        max_width = 0.9
+    elif "Skeleton" in model_path:
+        target_height = 1.48
+        max_width = 0.95
+    elif "Slime" in model_path:
+        target_height = 0.78
+        max_width = 1.0
+    elif "Bat" in model_path:
+        target_height = 0.62
+        max_width = 1.1
+
     if ResourceLoader.exists(model_path):
         var packed := load(model_path) as PackedScene
         if packed != null:
@@ -337,20 +353,6 @@ func _build_enemy() -> void:
                 model_instance.rotation.y = PI
                 body_visual.add_child(model_instance)
                 var bounds := _collect_model_bounds(model_instance, model_instance)
-                var target_height := 1.42
-                var max_width := 1.05
-                if "minion-a01" in model_path or "minion-b01" in model_path:
-                    target_height = 1.12
-                    max_width = 0.9
-                elif "Skeleton" in model_path:
-                    target_height = 1.48
-                    max_width = 0.95
-                elif "Slime" in model_path:
-                    target_height = 0.78
-                    max_width = 1.0
-                elif "Bat" in model_path:
-                    target_height = 0.62
-                    max_width = 1.1
                 var horizontal_size := maxf(bounds.size.x, bounds.size.z)
                 var valid_bounds := bounds.size.y >= 0.25 and bounds.size.y <= 8.0 and horizontal_size >= 0.15 and horizontal_size <= 8.0
                 if valid_bounds:
@@ -358,15 +360,14 @@ func _build_enemy() -> void:
                     var width_scale := max_width / horizontal_size
                     var model_scale := clampf(minf(height_scale, width_scale), 0.005, 3.0)
                     model_instance.scale = Vector3.ONE * model_scale
-                    model_instance.position.y = -bounds.position.y * model_scale + 0.02
-                else:
-                    # Evita que AABBs quebradas transformem o monstro em um objeto gigante.
-                    model_instance.scale = Vector3.ONE * 0.0001
-                    model_instance.position.y = 0.0
-                animation_player = _find_animation_player(model_instance)
-                using_imported_model = animation_player != null and valid_bounds
-                if using_imported_model:
-                    return
+                    model_instance.position.y = -bounds.position.y * model_scale
+                    animation_player = _find_animation_player(model_instance)
+                    using_imported_model = is_instance_valid(animation_player)
+                    if using_imported_model:
+                        _add_enemy_collision(target_height, max_width)
+                        return
+                model_instance.visible = false
+
     var body := MeshInstance3D.new()
     var mesh := CapsuleMesh.new()
     mesh.radius = 0.39
@@ -412,6 +413,21 @@ func _build_enemy() -> void:
     eye_material.emission = Color(0.8, 0.06, 0.01)
     eyes.material_override = eye_material
     body_visual.add_child(eyes)
+    _add_enemy_collision(1.75, 0.78)
+
+
+func _add_enemy_collision(model_height: float, model_width: float) -> void:
+    var collision_height := maxf(model_height, 0.5)
+    var collision_radius := clampf(model_width * 0.27, 0.16, 0.34)
+    collision_height = maxf(collision_height, collision_radius * 2.0)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = collision_radius
+    shape.height = collision_height
+    collision.shape = shape
+    collision.position.y = collision_height * 0.5
+    add_child(collision)
+
 
 func _model_floor_offset(root: Node3D) -> float:
     var bounds := _collect_model_bounds(root, root)
@@ -448,29 +464,22 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
             return found
     return null
 
-func _play_model_animation(wanted: String, looped: bool = true) -> void:
+func _play_model_animation(wanted: String, looped: bool = true, playback_speed: float = 1.0) -> bool:
     if not is_instance_valid(animation_player):
-        return
-    var hints := []
-    match wanted:
-        "idle": hints = ["idle"]
-        "walk": hints = ["walking_a", "walking_b", "walking_c", "running_a", "walk", "run"]
-        "attack": hints = ["1h_melee_attack_chop", "melee_attack", "sword_attack", "attack", "spellcast"]
-        "hit": hints = ["hit_a", "hit_b", "hit", "hurt"]
-        "dead": hints = ["death_a", "death", "die"]
-    var chosen := ""
-    for hint in hints:
-        for clip in animation_player.get_animation_list():
-            var lower := String(clip).to_lower()
-            if lower.contains(hint) and not (wanted == "attack" and (lower.contains("idle") or lower.contains("hit"))):
-                chosen = String(clip)
-                break
-        if chosen != "":
-            break
-    if chosen == "":
-        return
-    var animation := animation_player.get_animation(chosen)
-    if animation != null:
-        animation.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
-    if animation_player.current_animation != chosen or not animation_player.is_playing():
-        animation_player.play(chosen, 0.1)
+        return false
+    if not animation_clip_cache.has(wanted):
+        var hints: Array = []
+        match wanted:
+            "idle": hints = ["idle"]
+            "walk": hints = ["walking_a", "walking_b", "walking_c", "running_a", "walk", "run"]
+            "attack": hints = ["1h_melee_attack_chop", "melee_attack", "sword_attack", "attack", "spellcast"]
+            "hit": hints = ["hit_a", "hit_b", "hit", "hurt"]
+            "dead": hints = ["death_a", "death", "die"]
+        animation_clip_cache[wanted] = AnimationHelper.find_clip(animation_player, hints)
+    return AnimationHelper.play_clip(
+        animation_player,
+        StringName(animation_clip_cache.get(wanted, "")),
+        looped,
+        0.16,
+        playback_speed
+    )
