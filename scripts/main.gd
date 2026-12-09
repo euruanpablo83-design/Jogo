@@ -998,6 +998,7 @@ func _create_hud() -> void:
     add_child(layer)
     var safe_root := Control.new()
     safe_root.name = "HUDSafeArea"
+    safe_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _apply_hud_safe_area(safe_root)
     layer.add_child(safe_root)
@@ -1006,9 +1007,11 @@ func _create_hud() -> void:
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
     panel.custom_minimum_size = Vector2(260.0, 176.0)
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
     panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
     safe_root.add_child(panel)
     var info := VBoxContainer.new()
+    info.mouse_filter = Control.MOUSE_FILTER_IGNORE
     info.add_theme_constant_override("separation", 5)
     panel.add_child(info)
 
@@ -1064,6 +1067,7 @@ func _create_hud() -> void:
     message_label = Label.new()
     message_label.text = "Explore a floresta e descubra novos acampamentos."
     message_label.position = Vector2(18.0, 278.0)
+    message_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     message_label.add_theme_font_size_override("font_size", 13)
     message_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.88, 0.92))
     safe_root.add_child(message_label)
@@ -1159,12 +1163,14 @@ func _create_hud() -> void:
     inventory_panel.offset_top = -285.0
     inventory_panel.offset_bottom = 285.0
     inventory_panel.visible = false
+    inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     inventory_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
     safe_root.add_child(inventory_panel)
     var inventory_scroll := ScrollContainer.new()
     inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     inventory_panel.add_child(inventory_scroll)
     var inventory_box := VBoxContainer.new()
+    inventory_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     inventory_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     inventory_box.add_theme_constant_override("separation", 8)
     inventory_scroll.add_child(inventory_box)
@@ -1264,9 +1270,11 @@ func _create_hud() -> void:
     dialogue_panel.offset_top = -100.0
     dialogue_panel.offset_bottom = 100.0
     dialogue_panel.visible = false
+    dialogue_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     dialogue_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.96), Color(0.65, 0.74, 0.72, 0.85), 16, 2))
     safe_root.add_child(dialogue_panel)
     var dialogue_box := VBoxContainer.new()
+    dialogue_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     dialogue_panel.add_child(dialogue_box)
     var dialogue_title := Label.new()
     dialogue_title.text = "Eldoria • Conversa"
@@ -1392,6 +1400,7 @@ func _make_ui_button_texture_style(pressed: bool = false) -> StyleBox:
     return style
 
 func _style_hud_button(button: Button) -> void:
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
     button.add_theme_stylebox_override("normal", _make_ui_button_texture_style(false))
     button.add_theme_stylebox_override("hover", _make_ui_button_texture_style(false))
     button.add_theme_stylebox_override("pressed", _make_ui_button_texture_style(true))
