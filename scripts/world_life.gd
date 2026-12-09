@@ -337,6 +337,7 @@ func _create_ui() -> void:
     world_label.offset_left = -130.0
     world_label.offset_right = 130.0
     world_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    world_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     world_label.add_theme_font_size_override("font_size", 14)
     world_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
     layer.add_child(world_label)
@@ -349,6 +350,7 @@ func _create_ui() -> void:
     debug_label.offset_left = -300.0
     debug_label.offset_right = 300.0
     debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     debug_label.add_theme_font_size_override("font_size", 12)
     debug_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.88))
     debug_label.visible = debug_enabled
@@ -362,6 +364,7 @@ func _create_ui() -> void:
     banner_label.offset_left = -300.0
     banner_label.offset_right = 300.0
     banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     banner_label.add_theme_font_size_override("font_size", 17)
     banner_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
@@ -378,9 +381,11 @@ func _create_ui() -> void:
     shop_panel.offset_top = -205.0
     shop_panel.offset_bottom = 205.0
     shop_panel.visible = false
+    shop_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     shop_panel.add_theme_stylebox_override("panel", _panel_style())
     layer.add_child(shop_panel)
     var box := VBoxContainer.new()
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     box.add_theme_constant_override("separation", 10)
     shop_panel.add_child(box)
     var title := Label.new()
@@ -483,6 +488,7 @@ func _panel_style() -> StyleBoxFlat:
     return style
 
 func _style_shop_button(button: Button) -> void:
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
     button.add_theme_font_size_override("font_size", 15)
     button.add_theme_color_override("font_color", Color(0.97, 0.95, 0.84))
     button.add_theme_stylebox_override("normal", _panel_style())
