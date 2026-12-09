@@ -17,7 +17,8 @@ var xp_label: Label
 var xp_bar: ProgressBar
 var mana_label: Label
 var mana_bar: ProgressBar
-var world_info_label: Label
+var gold_label: Label
+var context_interactions_suppressed: bool = false
 var world_info_timer: float = 0.0
 var fireball_button: Button
 var blast_button: Button
@@ -995,13 +996,18 @@ func _create_hud() -> void:
     var layer := CanvasLayer.new()
     layer.layer = 5
     add_child(layer)
+    var safe_root := Control.new()
+    safe_root.name = "HUDSafeArea"
+    safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _apply_hud_safe_area(safe_root)
+    layer.add_child(safe_root)
 
     # Painel de status compacto, com barras legiveis em telas pequenas.
     var panel := PanelContainer.new()
     panel.position = Vector2(16.0, 16.0)
-    panel.custom_minimum_size = Vector2(286.0, 198.0)
+    panel.custom_minimum_size = Vector2(260.0, 176.0)
     panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.88), Color(0.55, 0.70, 0.78, 0.62), 14, 2))
-    layer.add_child(panel)
+    safe_root.add_child(panel)
     var info := VBoxContainer.new()
     info.add_theme_constant_override("separation", 5)
     panel.add_child(info)
@@ -1017,7 +1023,7 @@ func _create_hud() -> void:
     health_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.76))
     info.add_child(health_label)
     health_bar = ProgressBar.new()
-    health_bar.custom_minimum_size = Vector2(250.0, 10.0)
+    health_bar.custom_minimum_size = Vector2(224.0, 10.0)
     health_bar.show_percentage = false
     health_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 5, 0))
     health_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.78, 0.20, 0.18, 1.0), Color(0.0, 0.0, 0.0, 0.0), 5, 0))
@@ -1028,16 +1034,17 @@ func _create_hud() -> void:
     mana_label.add_theme_color_override("font_color", Color(0.63, 0.78, 1.0))
     info.add_child(mana_label)
     mana_bar = ProgressBar.new()
-    mana_bar.custom_minimum_size = Vector2(250.0, 8.0)
+    mana_bar.custom_minimum_size = Vector2(224.0, 8.0)
     mana_bar.show_percentage = false
     mana_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
     mana_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.24, 0.43, 0.92, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
     info.add_child(mana_bar)
 
-    world_info_label = Label.new()
-    world_info_label.add_theme_font_size_override("font_size", 11)
-    world_info_label.add_theme_color_override("font_color", Color(0.70, 0.83, 0.78))
-    info.add_child(world_info_label)
+    gold_label = Label.new()
+    gold_label.text = "MOEDAS  0"
+    gold_label.add_theme_font_size_override("font_size", 13)
+    gold_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.48))
+    info.add_child(gold_label)
 
     level_label = Label.new()
     level_label.add_theme_font_size_override("font_size", 15)
@@ -1048,7 +1055,7 @@ func _create_hud() -> void:
     xp_label.add_theme_color_override("font_color", Color(0.72, 0.83, 0.91))
     info.add_child(xp_label)
     xp_bar = ProgressBar.new()
-    xp_bar.custom_minimum_size = Vector2(250.0, 7.0)
+    xp_bar.custom_minimum_size = Vector2(224.0, 7.0)
     xp_bar.show_percentage = false
     xp_bar.add_theme_stylebox_override("background", _make_ui_style(Color(0.12, 0.16, 0.19, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
     xp_bar.add_theme_stylebox_override("fill", _make_ui_style(Color(0.26, 0.62, 0.88, 1.0), Color(0.0, 0.0, 0.0, 0.0), 4, 0))
@@ -1059,7 +1066,7 @@ func _create_hud() -> void:
     message_label.position = Vector2(18.0, 278.0)
     message_label.add_theme_font_size_override("font_size", 13)
     message_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.88, 0.92))
-    layer.add_child(message_label)
+    safe_root.add_child(message_label)
 
     move_joystick = JoystickScript.new()
     move_joystick.name = "MoveJoystick"
@@ -1071,7 +1078,7 @@ func _create_hud() -> void:
     move_joystick.offset_top = -210.0
     move_joystick.offset_right = 200.0
     move_joystick.offset_bottom = -34.0
-    layer.add_child(move_joystick)
+    safe_root.add_child(move_joystick)
 
     attack_button = Button.new()
     attack_button.text = "⚔  ATACAR"
@@ -1092,16 +1099,16 @@ func _create_hud() -> void:
     _style_hud_button(attack_button)
     attack_button.button_down.connect(_on_attack_button_down)
     attack_button.button_up.connect(_on_attack_button_up)
-    layer.add_child(attack_button)
+    safe_root.add_child(attack_button)
 
     interact_button = Button.new()
     interact_button.text = "FALAR"
-    interact_button.position = Vector2(-365.0, -198.0)
-    interact_button.anchor_left = 1.0
-    interact_button.anchor_right = 1.0
+    interact_button.anchor_left = 0.5
+    interact_button.anchor_right = 0.5
     interact_button.anchor_top = 1.0
     interact_button.anchor_bottom = 1.0
-    interact_button.custom_minimum_size = Vector2(150.0, 60.0)
+    interact_button.position = Vector2(-160.0, -88.0)
+    interact_button.custom_minimum_size = Vector2(150.0, 56.0)
     interact_button.add_theme_font_size_override("font_size", 17)
     interact_button.add_theme_color_override("font_color", Color(0.91, 0.95, 0.88))
     interact_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.10, 0.28, 0.22, 0.94), Color(0.52, 0.80, 0.62, 0.85), 14, 2))
@@ -1111,7 +1118,7 @@ func _create_hud() -> void:
     _style_hud_button(interact_button)
     interact_button.visible = false
     interact_button.pressed.connect(_on_interact_pressed)
-    layer.add_child(interact_button)
+    safe_root.add_child(interact_button)
 
     dodge_button = Button.new()
     dodge_button.text = "ROLAR / ESQUIVAR"
@@ -1125,17 +1132,22 @@ func _create_hud() -> void:
     dodge_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.30, 0.34, 0.95), Color(0.55, 0.82, 0.84, 0.9), 14, 2))
     _style_hud_button(dodge_button)
     dodge_button.pressed.connect(_on_dodge_pressed)
-    layer.add_child(dodge_button)
+    safe_root.add_child(dodge_button)
 
     inventory_button = Button.new()
     inventory_button.text = "MOCHILA"
-    inventory_button.position = Vector2(18.0, 222.0)
-    inventory_button.custom_minimum_size = Vector2(132.0, 48.0)
-    inventory_button.add_theme_font_size_override("font_size", 15)
+    inventory_button.anchor_left = 1.0
+    inventory_button.anchor_right = 1.0
+    inventory_button.anchor_top = 0.0
+    inventory_button.anchor_bottom = 0.0
+    inventory_button.position = Vector2(-234.0, 18.0)
+    inventory_button.text = "BOLSA"
+    inventory_button.custom_minimum_size = Vector2(64.0, 48.0)
+    inventory_button.add_theme_font_size_override("font_size", 12)
     inventory_button.add_theme_stylebox_override("normal", _make_ui_style(Color(0.12, 0.25, 0.32, 0.94), Color(0.58, 0.78, 0.82, 0.9), 12, 2))
     _style_hud_button(inventory_button)
     inventory_button.pressed.connect(_toggle_inventory)
-    layer.add_child(inventory_button)
+    safe_root.add_child(inventory_button)
 
     inventory_panel = PanelContainer.new()
     inventory_panel.anchor_left = 0.5
@@ -1148,7 +1160,7 @@ func _create_hud() -> void:
     inventory_panel.offset_bottom = 285.0
     inventory_panel.visible = false
     inventory_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.97), Color(0.65, 0.74, 0.72, 0.92), 16, 2))
-    layer.add_child(inventory_panel)
+    safe_root.add_child(inventory_panel)
     var inventory_scroll := ScrollContainer.new()
     inventory_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     inventory_panel.add_child(inventory_scroll)
@@ -1224,11 +1236,11 @@ func _create_hud() -> void:
             _style_hud_button(inventory_child as Button)
     _on_inventory_changed(hero.inventory)
 
-    fireball_button = _create_skill_button(layer, "Q\nFOGO", Vector2(-104.0, 180.0), Color(0.62, 0.19, 0.10))
+    fireball_button = _create_skill_button(safe_root, "Q\nFOGO", Vector2(-292.0, -72.0), Color(0.62, 0.19, 0.10))
     fireball_button.pressed.connect(_on_fireball_pressed)
-    blast_button = _create_skill_button(layer, "E\nEXPLOSÃO", Vector2(-104.0, 250.0), Color(0.25, 0.20, 0.62))
+    blast_button = _create_skill_button(safe_root, "E\nEXPLOSÃO", Vector2(-196.0, -72.0), Color(0.25, 0.20, 0.62))
     blast_button.pressed.connect(_on_blast_pressed)
-    blink_button = _create_skill_button(layer, "R\nPULO", Vector2(-104.0, 320.0), Color(0.12, 0.39, 0.48))
+    blink_button = _create_skill_button(safe_root, "R\nPULO", Vector2(-100.0, -72.0), Color(0.12, 0.39, 0.48))
     blink_button.pressed.connect(_on_blink_pressed)
 
     minimap = MinimapScript.new()
@@ -1240,7 +1252,7 @@ func _create_hud() -> void:
     minimap.position = Vector2(-164.0, 18.0)
     minimap.set("world", self)
     minimap.set("player", hero)
-    layer.add_child(minimap)
+    safe_root.add_child(minimap)
 
     dialogue_panel = PanelContainer.new()
     dialogue_panel.anchor_left = 0.5
@@ -1253,7 +1265,7 @@ func _create_hud() -> void:
     dialogue_panel.offset_bottom = 100.0
     dialogue_panel.visible = false
     dialogue_panel.add_theme_stylebox_override("panel", _make_ui_panel_style(Color(0.025, 0.055, 0.075, 0.96), Color(0.65, 0.74, 0.72, 0.85), 16, 2))
-    layer.add_child(dialogue_panel)
+    safe_root.add_child(dialogue_panel)
     var dialogue_box := VBoxContainer.new()
     dialogue_panel.add_child(dialogue_box)
     var dialogue_title := Label.new()
@@ -1275,13 +1287,13 @@ func _create_hud() -> void:
     _apply_hud_font_recursive(layer)
 
 
-func _create_skill_button(layer: CanvasLayer, caption: String, offset: Vector2, color: Color) -> Button:
+func _create_skill_button(layer: Control, caption: String, offset: Vector2, color: Color) -> Button:
     var button := Button.new()
     button.text = caption
     button.anchor_left = 1.0
     button.anchor_right = 1.0
-    button.anchor_top = 0.0
-    button.anchor_bottom = 0.0
+    button.anchor_top = 1.0
+    button.anchor_bottom = 1.0
     button.position = offset
     button.custom_minimum_size = Vector2(86.0, 60.0)
     button.add_theme_font_size_override("font_size", 13)
@@ -1416,7 +1428,7 @@ func _update_interaction_prompt() -> void:
             nearby_npc = null
     if is_instance_valid(interact_button):
         interact_button.text = "ABRIR BAÚ" if is_instance_valid(nearby_chest) else "FALAR"
-        interact_button.visible = (is_instance_valid(nearby_npc) or is_instance_valid(nearby_chest)) and not dialogue_panel.visible
+        interact_button.visible = (is_instance_valid(nearby_npc) or is_instance_valid(nearby_chest)) and not dialogue_panel.visible and not context_interactions_suppressed
 
 
 
@@ -1468,6 +1480,15 @@ func _close_inventory() -> void:
 func _close_dialogue() -> void:
     if is_instance_valid(dialogue_panel):
         dialogue_panel.visible = false
+    var campaign := get_node_or_null("CampaignManager")
+    if is_instance_valid(campaign) and campaign.has_method("set_external_dialogue_open"):
+        campaign.call("set_external_dialogue_open", false)
+
+
+func set_context_interactions_suppressed(value: bool) -> void:
+    context_interactions_suppressed = value
+    if value and is_instance_valid(interact_button):
+        interact_button.visible = false
 
 func _toggle_inventory() -> void:
     if not is_instance_valid(inventory_panel):
@@ -1544,6 +1565,9 @@ func _on_interact_pressed() -> void:
     dialogue_label.text = npc_name + ": " + lines[index]
     dialogue_panel.visible = true
     interact_button.visible = false
+    var campaign := get_node_or_null("CampaignManager")
+    if is_instance_valid(campaign) and campaign.has_method("set_external_dialogue_open"):
+        campaign.call("set_external_dialogue_open", true)
 
 func _on_attack_button_down() -> void:
     attack_held = true
@@ -1568,19 +1592,36 @@ func _on_experience_changed(current: int, needed: int, current_level: int) -> vo
 
 
 func _refresh_world_info() -> void:
-    if not is_instance_valid(world_info_label) or not is_instance_valid(hero):
+    if not is_instance_valid(gold_label) or not is_instance_valid(hero):
         return
-    var enemy_count := 0
-    for enemy in get_tree().get_nodes_in_group("enemies"):
-        if is_instance_valid(enemy) and not enemy.get("defeated") and enemy.global_position.distance_to(hero.global_position) < 45.0:
-            enemy_count += 1
-    var biome := _biome_at(hero.global_position.x, hero.global_position.z)
-    world_info_label.text = "X %.0f  Z %.0f  •  %s  •  Inimigos: %d" % [hero.global_position.x, hero.global_position.z, biome, enemy_count]
+    gold_label.text = "MOEDAS  %d" % int(hero.gold)
+
+func _apply_hud_safe_area(target: Control) -> void:
+    var viewport_size := get_viewport_rect().size
+    var window_size := DisplayServer.window_get_size()
+    var safe_rect := DisplayServer.get_display_safe_area()
+    var left_margin := 24.0
+    var top_margin := 18.0
+    var right_margin := 24.0
+    var bottom_margin := 18.0
+    if window_size.x > 0 and window_size.y > 0 and safe_rect.size.x > 0 and safe_rect.size.y > 0:
+        var scale_x := viewport_size.x / float(window_size.x)
+        var scale_y := viewport_size.y / float(window_size.y)
+        left_margin += float(safe_rect.position.x) * scale_x
+        top_margin += float(safe_rect.position.y) * scale_y
+        right_margin += float(window_size.x - safe_rect.end.x) * scale_x
+        bottom_margin += float(window_size.y - safe_rect.end.y) * scale_y
+    target.offset_left = left_margin
+    target.offset_top = top_margin
+    target.offset_right = -right_margin
+    target.offset_bottom = -bottom_margin
+
 
 func _refresh_hud() -> void:
     _on_health_changed(hero.health, hero.max_health)
     _on_experience_changed(hero.experience, hero.level * 100, hero.level)
     _on_mana_changed(int(hero.mana), hero.max_mana)
+    _refresh_world_info()
 
 func _scene_mesh_bounds(node: Node, root: Node3D) -> AABB:
     var combined := AABB()
