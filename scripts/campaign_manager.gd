@@ -275,17 +275,16 @@ func _on_enemy_defeated(enemy: Node3D) -> void:
             campaign_completed = true
             boss_ref = null
             if is_instance_valid(hero) and hero.has_method("gain_experience"):
-                hero.call("gain_experience", 250)
+                # A gravação conjunta será feita após atualizar o estágio da campanha.
+                hero.call("gain_experience", 250, false)
             _update_tracker()
             _show_dialogue(
                 "CAMPANHA CONCLUÍDA",
                 "Você derrotou o Guardião das Ruínas e protegeu Eldoria. Recompensa recebida: 250 XP.",
                 false
             )
-            # Grava a conclusão antes do save do jogador para impedir recompensa duplicada.
+            # Grava campanha e personagem juntos, evitando progresso desencontrado.
             _save_campaign_progress()
-            if is_instance_valid(hero) and hero.has_method("save_game"):
-                hero.call("save_game")
         return
 
     if quest_state != 1:
@@ -351,9 +350,24 @@ func _save_campaign_progress() -> bool:
     save.set_value("campaign", "campaign_completed", campaign_completed)
     var error := save.save(SAVE_PATH)
     if error != OK:
+        _notify_save_feedback("Falha ao salvar")
         push_error("Falha ao salvar o progresso da campanha (erro %d)." % error)
         return false
+
+    # A campanha já foi gravada; agora o save do personagem preserva essa seção
+    # e atualiza nível, XP, vida, inventário, equipamentos, posição e moedas.
+    if is_instance_valid(hero) and hero.has_method("save_game"):
+        var player_saved: bool = bool(hero.call("save_game", false))
+        if not player_saved:
+            _notify_save_feedback("Falha ao salvar")
+            return false
+
+    _notify_save_feedback("Jogo salvo")
     return true
+
+func _notify_save_feedback(message: String) -> void:
+    if is_instance_valid(hero) and hero.has_signal("spell_message"):
+        hero.emit_signal("spell_message", message)
 
 
 # Chamado também pelo botão CARREGAR JOGO do personagem.
