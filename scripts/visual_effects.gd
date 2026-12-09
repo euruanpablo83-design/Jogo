@@ -45,6 +45,9 @@ func spawn_effect(kind: String, world_position: Vector3, facing: Vector3 = Vecto
     if slot_index < 0:
         return
     var slot: Dictionary = slots[slot_index]
+    var old_tween := slot.get("tween") as Tween
+    if is_instance_valid(old_tween):
+        old_tween.kill()
     var root := slot.get("root") as Node3D
     var mesh_instance := slot.get("mesh") as MeshInstance3D
     var particles := slot.get("particles") as CPUParticles3D
@@ -135,6 +138,7 @@ func spawn_effect(kind: String, world_position: Vector3, facing: Vector3 = Vecto
         root.rotation = Vector3.ZERO
     mesh_instance.mesh = mesh
     mesh_instance.visible = true
+    mesh_instance.rotation = Vector3(PI * 0.5, 0.0, 0.0) if kind == "explosion" else Vector3.ZERO
     mesh_instance.scale = start_scale
     material.albedo_color = tint
     material.emission = tint
@@ -181,7 +185,8 @@ func _get_available_slot() -> int:
     var oldest_index := 0
     var smallest_remaining := INF
     for i in range(slots.size()):
-        var remaining := float((slots[i] as Dictionary).get("remaining", 0.0))
+        var slot: Dictionary = slots[i]
+        var remaining := float(slot.get("remaining", 0.0))
         if remaining < smallest_remaining:
             smallest_remaining = remaining
             oldest_index = i
