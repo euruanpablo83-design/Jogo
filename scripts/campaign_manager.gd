@@ -64,6 +64,7 @@ func _create_ui() -> void:
     add_child(layer)
     var safe_root := Control.new()
     safe_root.name = "CampaignSafeArea"
+    safe_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _apply_campaign_safe_area(safe_root)
     layer.add_child(safe_root)
@@ -76,10 +77,12 @@ func _create_ui() -> void:
     tracker_panel.anchor_bottom = 0.0
     tracker_panel.position = Vector2(-330.0, 170.0)
     tracker_panel.custom_minimum_size = Vector2(300.0, 100.0)
+    tracker_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
     tracker_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.075, 0.94), Color(0.70, 0.57, 0.30, 0.9)))
     safe_root.add_child(tracker_panel)
 
     var tracker_box := VBoxContainer.new()
+    tracker_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     tracker_box.add_theme_constant_override("separation", 5)
     tracker_panel.add_child(tracker_box)
 
@@ -124,10 +127,12 @@ func _create_ui() -> void:
     dialogue_panel.offset_top = -155.0
     dialogue_panel.offset_bottom = 155.0
     dialogue_panel.visible = false
+    dialogue_panel.mouse_filter = Control.MOUSE_FILTER_STOP
     dialogue_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.075, 0.98), Color(0.76, 0.64, 0.37, 1.0)))
     safe_root.add_child(dialogue_panel)
 
     var dialogue_box := VBoxContainer.new()
+    dialogue_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     dialogue_box.add_theme_constant_override("separation", 14)
     dialogue_panel.add_child(dialogue_box)
 
@@ -176,6 +181,7 @@ func _panel_style(background_color: Color, border_color: Color) -> StyleBoxFlat:
     return style
 
 func _style_button(button: Button) -> void:
+    button.mouse_filter = Control.MOUSE_FILTER_STOP
     button.add_theme_stylebox_override("normal", _panel_style(Color(0.12, 0.25, 0.20, 0.98), Color(0.62, 0.78, 0.53, 0.95)))
     button.add_theme_stylebox_override("hover", _panel_style(Color(0.17, 0.34, 0.25, 1.0), Color(0.80, 0.91, 0.64, 1.0)))
     button.add_theme_stylebox_override("pressed", _panel_style(Color(0.07, 0.16, 0.13, 1.0), Color(0.80, 0.91, 0.64, 1.0)))
