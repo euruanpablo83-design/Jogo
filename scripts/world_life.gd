@@ -331,11 +331,12 @@ func _create_merchant() -> void:
                 var bounds := _mesh_bounds(model, model)
                 var horizontal := maxf(bounds.size.x, bounds.size.z)
                 if bounds.size.y > 0.25 and horizontal > 0.15:
-                    var scale_factor := minf(1.55 / bounds.size.y, 0.95 / horizontal)
-                    model.scale = Vector3.ONE * clampf(scale_factor, 0.005, 3.0)
-                    model.position.y = -bounds.position.y * scale_factor + 0.02
+                    var scale_factor := clampf(minf(1.55 / bounds.size.y, 0.95 / horizontal), 0.005, 3.0)
+                    model.scale = Vector3.ONE * scale_factor
+                    model.position.y = -bounds.position.y * scale_factor
+    npc.model_height = 1.55
     npc.position = Vector3(-3.8, 0.0, 6.0)
-    npc.position.y = float(world.call("_terrain_mesh_height", npc.position.x, npc.position.z)) + 0.04
+    npc.position.y = float(world.call("_terrain_mesh_height", npc.position.x, npc.position.z))
     world.add_child(npc)
     merchant = npc
 
