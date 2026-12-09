@@ -10,6 +10,7 @@ const BRIGHTNESS_STEP := 0.05
 const BRIGHTNESS_CONFIG_PATH := "user://eldoria_settings.cfg"
 
 var brightness_level := 1.0
+var visual_quality := 1
 var brightness_label: Label
 var world: Node3D
 var hero: Node3D
@@ -195,9 +196,11 @@ func _load_brightness_setting() -> void:
             BRIGHTNESS_MAX
         )
         debug_enabled = bool(config.get_value("display", "debug_enabled", false))
+        visual_quality = clampi(int(config.get_value("display", "visual_quality", 1)), 0, 2)
     else:
         brightness_level = 1.0
         debug_enabled = false
+        visual_quality = 1
 
 func _save_brightness_setting() -> void:
     var config := ConfigFile.new()
@@ -208,6 +211,7 @@ func _save_brightness_setting() -> void:
             return
     config.set_value("display", "brightness", brightness_level)
     config.set_value("display", "debug_enabled", debug_enabled)
+    config.set_value("display", "visual_quality", visual_quality)
     var error := config.save(BRIGHTNESS_CONFIG_PATH)
     if error != OK:
         push_warning("Não foi possível salvar o brilho: %s" % error_string(error))
@@ -234,6 +238,19 @@ func set_debug_enabled(enabled: bool) -> void:
     debug_enabled = enabled
     _save_brightness_setting()
     _update_debug_label()
+
+
+func set_visual_quality(index: int) -> void:
+    visual_quality = clampi(index, 0, 2)
+    _save_brightness_setting()
+    _apply_visual_quality()
+
+
+func _apply_visual_quality() -> void:
+    if not is_instance_valid(rain_particles):
+        return
+    var particle_amounts := [48, 80, 120]
+    rain_particles.amount = particle_amounts[clampi(visual_quality, 0, 2)]
 
 func _change_weather() -> void:
     var choices := ["Céu limpo", "Chuva", "Neblina", "Tempestade"]
@@ -542,7 +559,8 @@ func _style_shop_button(button: Button) -> void:
 func _create_rain_effect() -> void:
     rain_particles = CPUParticles3D.new()
     rain_particles.name = "RainParticles"
-    rain_particles.amount = 120
+    var particle_amounts := [48, 80, 120]
+    rain_particles.amount = particle_amounts[clampi(visual_quality, 0, 2)]
     rain_particles.lifetime = 1.25
     rain_particles.emitting = false
     rain_particles.local_coords = true
