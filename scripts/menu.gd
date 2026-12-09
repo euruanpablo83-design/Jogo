@@ -163,7 +163,7 @@ func _build_menu() -> void:
 
     new_game_dialog = ConfirmationDialog.new()
     new_game_dialog.title = "NOVA PARTIDA"
-    new_game_dialog.dialog_text = "Isso apagará o salvamento atual, incluindo o progresso da campanha. As configurações de brilho e debug serão mantidas. Deseja continuar?"
+    new_game_dialog.dialog_text = "Isso apagará o salvamento atual, incluindo o progresso da campanha. As configurações de brilho, qualidade visual e debug serão mantidas. Deseja continuar?"
     new_game_dialog.ok_button_text = "APAGAR E COMEÇAR"
     new_game_dialog.cancel_button_text = "CANCELAR"
     new_game_dialog.confirmed.connect(_start_new_game)
