@@ -1527,6 +1527,12 @@ func _on_interact_pressed() -> void:
         return
     if not is_instance_valid(nearby_npc):
         return
+    if nearby_npc.is_in_group("merchants"):
+        var world_life := get_node_or_null("WorldLife")
+        if is_instance_valid(world_life) and world_life.has_method("interact_with_merchant"):
+            world_life.call("interact_with_merchant")
+        interact_button.visible = false
+        return
     var npc_name := str(nearby_npc.name).replace("_", " ")
     var lines := [
         "As trilhas ao norte estão cheias de criaturas. Mantenha sua espada pronta.",
