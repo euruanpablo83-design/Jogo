@@ -353,16 +353,7 @@ func equip_item(item_name: String) -> bool:
     save_game()
     return true
 
-func save_game(show_feedback: bool = true) -> bool:
-    var save := ConfigFile.new()
-    # Preserva a seção da campanha gravada pelo CampaignManager.
-    if FileAccess.file_exists("user://eldoria_save.cfg"):
-        var load_error := save.load("user://eldoria_save.cfg")
-        if load_error != OK:
-            if show_feedback:
-                spell_message.emit("Falha ao salvar")
-            push_error("Não foi possível ler o salvamento existente (erro %d)." % load_error)
-            return false
+func write_player_save_data(save: ConfigFile) -> void:
     save.set_value("player", "position", global_position)
     save.set_value("player", "health", health)
     save.set_value("player", "max_health", max_health)
@@ -379,6 +370,18 @@ func save_game(show_feedback: bool = true) -> bool:
     save.set_value("player", "gear_attack_bonus", gear_attack_bonus)
     save.set_value("player", "gear_health_bonus", gear_health_bonus)
     save.set_value("player", "gear_defense_bonus", gear_defense_bonus)
+
+func save_game(show_feedback: bool = true) -> bool:
+    var save := ConfigFile.new()
+    # Preserva a seção da campanha gravada pelo CampaignManager.
+    if FileAccess.file_exists("user://eldoria_save.cfg"):
+        var load_error := save.load("user://eldoria_save.cfg")
+        if load_error != OK:
+            if show_feedback:
+                spell_message.emit("Falha ao salvar")
+            push_error("Não foi possível ler o salvamento existente (erro %d)." % load_error)
+            return false
+    write_player_save_data(save)
     var error := save.save("user://eldoria_save.cfg")
     if error != OK:
         if show_feedback:
