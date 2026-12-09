@@ -12,6 +12,7 @@ var tracked_enemy_ids: Dictionary = {}
 var progress_loaded: bool = false
 var guardian_defeated: bool = false
 var campaign_completed: bool = false
+var external_dialogue_open: bool = false
 
 const SAVE_PATH: String = "user://eldoria_save.cfg"
 
@@ -61,6 +62,11 @@ func _create_ui() -> void:
     layer.name = "CampaignUI"
     layer.layer = 8
     add_child(layer)
+    var safe_root := Control.new()
+    safe_root.name = "CampaignSafeArea"
+    safe_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _apply_campaign_safe_area(safe_root)
+    layer.add_child(safe_root)
 
     tracker_panel = PanelContainer.new()
     tracker_panel.name = "QuestTracker"
@@ -68,10 +74,10 @@ func _create_ui() -> void:
     tracker_panel.anchor_right = 1.0
     tracker_panel.anchor_top = 0.0
     tracker_panel.anchor_bottom = 0.0
-    tracker_panel.position = Vector2(-330.0, 178.0)
-    tracker_panel.custom_minimum_size = Vector2(300.0, 112.0)
+    tracker_panel.position = Vector2(-330.0, 170.0)
+    tracker_panel.custom_minimum_size = Vector2(300.0, 100.0)
     tracker_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.075, 0.94), Color(0.70, 0.57, 0.30, 0.9)))
-    layer.add_child(tracker_panel)
+    safe_root.add_child(tracker_panel)
 
     var tracker_box := VBoxContainer.new()
     tracker_box.add_theme_constant_override("separation", 5)
@@ -94,18 +100,18 @@ func _create_ui() -> void:
     mission_button = Button.new()
     mission_button.name = "MissionButton"
     mission_button.text = "MISSÃO"
-    mission_button.anchor_left = 1.0
-    mission_button.anchor_right = 1.0
+    mission_button.anchor_left = 0.5
+    mission_button.anchor_right = 0.5
     mission_button.anchor_top = 1.0
     mission_button.anchor_bottom = 1.0
-    mission_button.position = Vector2(-535.0, -198.0)
-    mission_button.custom_minimum_size = Vector2(150.0, 60.0)
+    mission_button.position = Vector2(10.0, -88.0)
+    mission_button.custom_minimum_size = Vector2(150.0, 56.0)
     mission_button.add_theme_font_size_override("font_size", 17)
     mission_button.focus_mode = Control.FOCUS_NONE
     mission_button.visible = false
     mission_button.pressed.connect(_on_mission_button_pressed)
     _style_button(mission_button)
-    layer.add_child(mission_button)
+    safe_root.add_child(mission_button)
 
     dialogue_panel = PanelContainer.new()
     dialogue_panel.name = "CampaignDialogue"
@@ -119,7 +125,7 @@ func _create_ui() -> void:
     dialogue_panel.offset_bottom = 155.0
     dialogue_panel.visible = false
     dialogue_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.075, 0.98), Color(0.76, 0.64, 0.37, 1.0)))
-    layer.add_child(dialogue_panel)
+    safe_root.add_child(dialogue_panel)
 
     var dialogue_box := VBoxContainer.new()
     dialogue_box.add_theme_constant_override("separation", 14)
@@ -200,7 +206,7 @@ func _update_nearby_npc() -> void:
         if distance < nearest_distance:
             nearest_distance = distance
             nearest_npc = candidate as Node3D
-    mission_button.visible = is_instance_valid(nearest_npc) and not dialogue_panel.visible
+    mission_button.visible = is_instance_valid(nearest_npc) and not dialogue_panel.visible and not external_dialogue_open
 
 func _on_mission_button_pressed() -> void:
     match quest_state:
@@ -236,6 +242,8 @@ func _show_dialogue(title_text: String, body_text: String, can_accept: bool) -> 
     close_button.text = "AGORA NÃO" if can_accept else "FECHAR"
     dialogue_panel.visible = true
     mission_button.visible = false
+    if is_instance_valid(world) and world.has_method("set_context_interactions_suppressed"):
+        world.call("set_context_interactions_suppressed", true)
 
 func _accept_quest() -> void:
     if quest_state != 0:
@@ -250,6 +258,35 @@ func _accept_quest() -> void:
 
 func _close_dialogue() -> void:
     dialogue_panel.visible = false
+    if is_instance_valid(world) and world.has_method("set_context_interactions_suppressed"):
+        world.call("set_context_interactions_suppressed", false)
+
+
+func set_external_dialogue_open(value: bool) -> void:
+    external_dialogue_open = value
+    if value and is_instance_valid(mission_button):
+        mission_button.visible = false
+
+
+func _apply_campaign_safe_area(target: Control) -> void:
+    var viewport_size := get_viewport_rect().size
+    var window_size := DisplayServer.window_get_size()
+    var safe_rect := DisplayServer.get_display_safe_area()
+    var left_margin := 24.0
+    var top_margin := 18.0
+    var right_margin := 24.0
+    var bottom_margin := 18.0
+    if window_size.x > 0 and window_size.y > 0 and safe_rect.size.x > 0 and safe_rect.size.y > 0:
+        var scale_x := viewport_size.x / float(window_size.x)
+        var scale_y := viewport_size.y / float(window_size.y)
+        left_margin += float(safe_rect.position.x) * scale_x
+        top_margin += float(safe_rect.position.y) * scale_y
+        right_margin += float(window_size.x - safe_rect.end.x) * scale_x
+        bottom_margin += float(window_size.y - safe_rect.end.y) * scale_y
+    target.offset_left = left_margin
+    target.offset_top = top_margin
+    target.offset_right = -right_margin
+    target.offset_bottom = -bottom_margin
 
 func _update_tracker() -> void:
     if not is_instance_valid(tracker_text):
