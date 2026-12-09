@@ -247,10 +247,13 @@ func set_visual_quality(index: int) -> void:
 
 
 func _apply_visual_quality() -> void:
-    if not is_instance_valid(rain_particles):
-        return
     var particle_amounts := [48, 80, 120]
-    rain_particles.amount = particle_amounts[clampi(visual_quality, 0, 2)]
+    if is_instance_valid(rain_particles):
+        rain_particles.amount = particle_amounts[clampi(visual_quality, 0, 2)]
+    if is_instance_valid(world):
+        var effects := world.get_node_or_null("VisualEffects")
+        if is_instance_valid(effects) and effects.has_method("set_visual_quality"):
+            effects.call("set_visual_quality", visual_quality)
 
 func _change_weather() -> void:
     var choices := ["Céu limpo", "Chuva", "Neblina", "Tempestade"]
@@ -580,6 +583,7 @@ func _create_rain_effect() -> void:
     drop.size = Vector3(0.018, 0.22, 0.018)
     rain_particles.draw_pass_1 = drop
     add_child(rain_particles)
+    _apply_visual_quality()
 
 func _create_ambient_audio() -> void:
     ambient_player = AudioStreamPlayer.new()
