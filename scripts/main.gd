@@ -888,6 +888,9 @@ func _maintain_population() -> void:
     for enemy in get_tree().get_nodes_in_group("enemies"):
         if not is_instance_valid(enemy):
             continue
+        # Chefes de campanha persistem mesmo quando ficam longe do jogador.
+        if enemy.is_in_group("campaign_boss"):
+            continue
         if enemy.global_position.distance_to(hero.global_position) > 76.0:
             enemy.queue_free()
 
