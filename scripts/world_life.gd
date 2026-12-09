@@ -4,7 +4,13 @@ const NPCScript = preload("res://scripts/npc.gd")
 const DAY_LENGTH_SECONDS := 720.0
 const AMBIENT_RATE := 22050.0
 const AMBIENT_CHUNK := 512
+const BRIGHTNESS_MIN := 0.75
+const BRIGHTNESS_MAX := 1.15
+const BRIGHTNESS_STEP := 0.05
+const BRIGHTNESS_CONFIG_PATH := "user://eldoria_settings.cfg"
 
+var brightness_level := 1.0
+var brightness_label: Label
 var world: Node3D
 var hero: Node3D
 var world_environment: WorldEnvironment
@@ -23,6 +29,8 @@ var merchant: Node3D
 var shop_panel: PanelContainer
 var shop_gold_label: Label
 var world_label: Label
+var brightness_down_button: Button
+var brightness_up_button: Button
 var banner_label: Label
 var rain_particles: CPUParticles3D
 var ambient_player: AudioStreamPlayer
@@ -45,6 +53,7 @@ func _initialize_world() -> void:
     sun = _find_sun(world)
     if is_instance_valid(world_environment) and world_environment.environment != null and world_environment.environment.sky != null:
         sky_material = world_environment.environment.sky.sky_material as ProceduralSkyMaterial
+    _load_brightness_setting()
     _create_merchant()
     _create_ui()
     _create_rain_effect()
@@ -118,7 +127,7 @@ func _update_day_night(_delta: float) -> void:
         env.ambient_light_color = Color(0.20, 0.25, 0.40).lerp(
             Color(0.88, 0.91, 0.96), effective_daylight
         )
-        env.tonemap_exposure = lerpf(1.00, 1.08, effective_daylight)
+        env.tonemap_exposure = lerpf(1.00, 1.08, effective_daylight) * brightness_level
 
     if is_instance_valid(sun):
         # O sol nasce por volta das 05h e atinge a elevação máxima às 12h.
@@ -136,13 +145,13 @@ func _update_day_night(_delta: float) -> void:
             Color(0.24, 0.43, 0.68), effective_daylight
         )
         sky_material.sky_horizon_color = Color(0.025, 0.035, 0.085).lerp(
-            Color(0.78, 0.86, 0.94), effective_daylight
+            Color(0.62, 0.70, 0.78), effective_daylight
         )
         sky_material.ground_bottom_color = Color(0.012, 0.018, 0.030).lerp(
             Color(0.18, 0.23, 0.18), effective_daylight
         )
         sky_material.ground_horizon_color = Color(0.025, 0.035, 0.065).lerp(
-            Color(0.58, 0.68, 0.54), effective_daylight
+            Color(0.46, 0.54, 0.43), effective_daylight
         )
 
 func _update_world_label() -> void:
@@ -158,6 +167,53 @@ func _update_world_label() -> void:
         hour, minute, "Dia" if is_daytime() else "Noite", weather, sun_energy, ambient_energy, world_environment.environment.tonemap_exposure if is_instance_valid(world_environment) and world_environment.environment != null else 1.0
     ]
     _update_shop_gold()
+    _update_brightness_label()
+
+func _load_brightness_setting() -> void:
+    var config := ConfigFile.new()
+    var error := config.load(BRIGHTNESS_CONFIG_PATH)
+    if error == OK:
+        brightness_level = clampf(
+            float(config.get_value("display", "brightness", 1.0)),
+            BRIGHTNESS_MIN,
+            BRIGHTNESS_MAX
+        )
+    else:
+        brightness_level = 1.0
+
+func _save_brightness_setting() -> void:
+    var config := ConfigFile.new()
+    config.set_value("display", "brightness", brightness_level)
+    var error := config.save(BRIGHTNESS_CONFIG_PATH)
+    if error != OK:
+        push_warning("Não foi possível salvar o brilho: %s" % error_string(error))
+
+func _change_brightness(amount: float) -> void:
+    var next_value := clampf(
+        snappedf(brightness_level + amount, BRIGHTNESS_STEP),
+        BRIGHTNESS_MIN,
+        BRIGHTNESS_MAX
+    )
+    if is_equal_approx(next_value, brightness_level):
+        return
+    brightness_level = next_value
+    _save_brightness_setting()
+    _update_day_night(0.0)
+    _update_brightness_label()
+
+func _update_brightness_label() -> void:
+    if is_instance_valid(brightness_label):
+        brightness_label.text = "BRILHO %.2f" % brightness_level
+    if is_instance_valid(brightness_down_button):
+        brightness_down_button.disabled = brightness_level <= BRIGHTNESS_MIN
+    if is_instance_valid(brightness_up_button):
+        brightness_up_button.disabled = brightness_level >= BRIGHTNESS_MAX
+
+func _on_brightness_down() -> void:
+    _change_brightness(-BRIGHTNESS_STEP)
+
+func _on_brightness_up() -> void:
+    _change_brightness(BRIGHTNESS_STEP)
 
 func _change_weather() -> void:
     var choices := ["Céu limpo", "Chuva", "Neblina", "Tempestade"]
@@ -276,6 +332,40 @@ func _create_ui() -> void:
     world_label.add_theme_font_size_override("font_size", 15)
     world_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
     layer.add_child(world_label)
+
+    var brightness_controls := HBoxContainer.new()
+    brightness_controls.name = "BrightnessControls"
+    brightness_controls.anchor_left = 1.0
+    brightness_controls.anchor_right = 1.0
+    brightness_controls.position = Vector2(-210.0, 12.0)
+    brightness_controls.add_theme_constant_override("separation", 5)
+    layer.add_child(brightness_controls)
+
+    brightness_down_button = Button.new()
+    brightness_down_button.text = "−"
+    brightness_down_button.custom_minimum_size = Vector2(42.0, 38.0)
+    brightness_down_button.add_theme_font_size_override("font_size", 22)
+    brightness_down_button.pressed.connect(_on_brightness_down)
+    _style_shop_button(brightness_down_button)
+    brightness_controls.add_child(brightness_down_button)
+
+    brightness_label = Label.new()
+    brightness_label.custom_minimum_size = Vector2(112.0, 38.0)
+    brightness_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    brightness_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    brightness_label.add_theme_font_size_override("font_size", 13)
+    brightness_label.add_theme_color_override("font_color", Color(0.94, 0.88, 0.69))
+    brightness_controls.add_child(brightness_label)
+
+    brightness_up_button = Button.new()
+    brightness_up_button.text = "+"
+    brightness_up_button.custom_minimum_size = Vector2(42.0, 38.0)
+    brightness_up_button.add_theme_font_size_override("font_size", 22)
+    brightness_up_button.pressed.connect(_on_brightness_up)
+    _style_shop_button(brightness_up_button)
+    brightness_controls.add_child(brightness_up_button)
+    _update_brightness_label()
+
     banner_label = Label.new()
     banner_label.position = Vector2(0.0, 62.0)
     banner_label.anchor_left = 0.5
