@@ -28,7 +28,7 @@ var rain_particles: CPUParticles3D
 var ambient_player: AudioStreamPlayer
 var ambient_playback: AudioStreamGeneratorPlayback
 var ambient_phase := 0.0
-var ambient_timer := 0.0
+var ambient_chirp_phase := 0.0
 
 func _ready() -> void:
     rng.randomize()
@@ -78,10 +78,8 @@ func _process(delta: float) -> void:
     discount_timer = maxf(0.0, discount_timer - delta)
     if is_instance_valid(rain_particles) and rain_particles.emitting:
         rain_particles.global_position = hero.global_position + Vector3(0.0, 7.5, 0.0)
-    ambient_timer += delta
-    if ambient_timer >= 0.12:
-        ambient_timer = 0.0
-        _fill_ambient_audio()
+    # Alimenta o gerador a cada frame com a quantidade real de frames disponíveis.
+    _fill_ambient_audio()
 
 func is_daytime() -> bool:
     return time_of_day >= 6.5 and time_of_day < 18.0
@@ -467,22 +465,42 @@ func _create_ambient_audio() -> void:
     ambient_playback = ambient_player.get_stream_playback() as AudioStreamGeneratorPlayback
 
 func _fill_ambient_audio() -> void:
-    if not is_instance_valid(ambient_playback) or ambient_playback.get_frames_available() < AMBIENT_CHUNK: return
+    if not is_instance_valid(ambient_playback):
+        return
+
+    # O gerador consome AMBIENT_RATE frames por segundo. Preenche exatamente
+    # o espaço livre do buffer para evitar underrun (silêncio/estalos).
+    var frames_available := ambient_playback.get_frames_available()
+    if frames_available <= 0:
+        return
+
     var buffer := PackedVector2Array()
-    buffer.resize(AMBIENT_CHUNK)
+    buffer.resize(frames_available)
     var night := not is_daytime()
     var rainy := weather == "Chuva" or weather == "Tempestade"
-    for i in range(AMBIENT_CHUNK):
+    var noise_level := 0.010 if rainy else 0.0035
+    var frequency := 190.0 if night else 880.0
+    var tone_level := 0.006 if night else 0.009
+
+    for i in range(frames_available):
         var noise := ambience_rng.randf_range(-1.0, 1.0)
-        var sample := noise * (0.010 if rainy else 0.0035)
-        var frequency := 190.0 if night else 880.0
+        var sample := noise * noise_level
+
         ambient_phase = fposmod(ambient_phase + frequency / AMBIENT_RATE, 1.0)
         var tone := sin(ambient_phase * TAU)
+
         if night:
-            sample += tone * 0.006
-        elif i % 180 < 34:
-            sample += tone * 0.009
-        buffer[i] = Vector2(clampf(sample, -0.035, 0.035), clampf(sample, -0.035, 0.035))
+            sample += tone * tone_level
+        else:
+            # Envelope senoidal contínuo: evita ligar/desligar o tom
+            # abruptamente e reduz cliques no início/fim de cada canto.
+            ambient_chirp_phase = fposmod(ambient_chirp_phase + 3.0 / AMBIENT_RATE, 1.0)
+            var chirp_envelope := maxf(0.0, sin(ambient_chirp_phase * TAU))
+            sample += tone * tone_level * chirp_envelope
+
+        var output := clampf(sample, -0.035, 0.035)
+        buffer[i] = Vector2(output, output)
+
     ambient_playback.push_buffer(buffer)
 
 func _find_world_environment(node: Node) -> WorldEnvironment:
